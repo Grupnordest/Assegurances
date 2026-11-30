@@ -13,7 +13,7 @@ export default async function SenseAccesPage({ searchParams }: { searchParams: P
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-4 px-4">
       <h1 className="text-2xl font-semibold">{t.senseAcces.titol}</h1>
       <p className="text-gray-700">{missatge}</p>
-      <Link href="/login" className="py-2 text-blue-700 underline">
+      <Link href="/login" className="py-2 text-blue-600 underline">
         {t.senseAcces.tornar}
       </Link>
     </main>

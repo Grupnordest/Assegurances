@@ -5,7 +5,7 @@ import { compta } from "@/lib/incidencies/llista";
 import { createClient } from "@/lib/supabase/server";
 import { esAdmin, exigeixUsuariActiu } from "@/lib/usuari-actual";
 
-const enllac = "inline-flex min-h-11 items-center px-2 text-sm text-gray-700 hover:underline";
+const enllac = "inline-flex min-h-11 items-center px-2 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-100 hover:text-black";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   // Cada pàgina també ho comprova: el layout no es torna a executar en navegar entre pàgines.
@@ -15,9 +15,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="min-h-dvh">
-      <header className="border-b bg-white">
+      <header className="border-b border-gray-200 bg-white">
         <nav className="mx-auto flex max-w-4xl flex-wrap items-center gap-x-2 px-2 py-1">
-          <Link href="/" className="inline-flex min-h-11 items-center px-2 font-semibold">
+          <Link href="/" className="mr-2 inline-flex min-h-11 items-center gap-2 px-2 font-medium tracking-tight text-black">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/isotip.svg" alt="" width={24} height={24} className="h-6 w-6" />
             {t.app.titol}
           </Link>
           <Link href="/" className={enllac}>

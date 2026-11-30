@@ -56,7 +56,7 @@ export default async function IncidenciesPage() {
             <BotoCreaDeCartera liniaId={i.carteraLiniaId} matricula={i.matricula} />
           )}
           {i.enllac && (
-            <Link href={i.enllac} className="inline-flex min-h-11 items-center text-blue-700 hover:underline">
+            <Link href={i.enllac} className="inline-flex min-h-11 items-center text-blue-600 hover:underline">
               Resoldre →
             </Link>
           )}
@@ -65,7 +65,7 @@ export default async function IncidenciesPage() {
       ) : i.rebutId ? (
         <div className="space-y-2">
           {i.enllac && (
-            <Link href={i.enllac} className="inline-flex min-h-11 items-center text-blue-700 hover:underline">
+            <Link href={i.enllac} className="inline-flex min-h-11 items-center text-blue-600 hover:underline">
               Resoldre →
             </Link>
           )}
@@ -73,7 +73,7 @@ export default async function IncidenciesPage() {
         </div>
       ) : (
         i.enllac && (
-          <Link href={i.enllac} className="inline-flex min-h-11 items-center text-blue-700 hover:underline">
+          <Link href={i.enllac} className="inline-flex min-h-11 items-center text-blue-600 hover:underline">
             Resoldre →
           </Link>
         )

@@ -1,5 +1,95 @@
 @import "tailwindcss";
 
-body {
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+/*
+ * Design system de Camper Nordest (provisional per a l'eina d'assegurances).
+ * Es remapeja la paleta de Tailwind perquè les classes existents agafin els colors de marca:
+ *  - blue  → acció principal (negre, hover violeta) i blau mar per a superfícies suaus
+ *  - gray  → neutres càlids de la marca
+ *  - red   → vermell foc · green → verd vall
+ */
+@theme {
+  --font-sans: var(--font-dm-sans), "DM Sans", system-ui, sans-serif;
+
+  --color-cn-blau-mar: #90cdda;
+  --color-cn-violeta: #52529a;
+  --color-cn-vermell-foc: #e4461c;
+  --color-cn-verd-vall: #c2d680;
+
+  --color-blue-50: #f1f8fa;
+  --color-blue-100: #dff0f4;
+  --color-blue-200: #b8e0e8;
+  --color-blue-600: #52529a;
+  --color-blue-700: #000000;
+  --color-blue-800: #52529a;
+
+  --color-gray-50: #f6f6f4;
+  --color-gray-100: #ececea;
+  --color-gray-200: #dcdcda;
+  --color-gray-300: #c6c6c4;
+  --color-gray-400: #a8a8a6;
+  --color-gray-500: #8a8a88;
+  --color-gray-600: #5e5e5c;
+  --color-gray-700: #4a4a48;
+  --color-gray-800: #2e2e2c;
+  --color-gray-900: #1a1a1a;
+
+  --color-red-50: #fdf0eb;
+  --color-red-100: #fbe1d9;
+  --color-red-200: #f6c3b3;
+  --color-red-300: #f0a48d;
+  --color-red-700: #bf3611;
+  --color-red-800: #9a2c0e;
+
+  --color-green-50: #eef3d9;
+  --color-green-100: #e2ebbf;
+  --color-green-800: #4d5a1f;
+  --color-green-900: #3a4417;
+
+  --radius-md: 6px;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    letter-spacing: -0.005em;
+  }
+  h1,
+  h2,
+  h3 {
+    font-weight: 500;
+    letter-spacing: -0.025em;
+  }
+  ::selection {
+    background: var(--color-cn-verd-vall);
+    color: #000;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-cn-violeta);
+    outline-offset: 2px;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select,
+  textarea {
+    border-color: var(--color-gray-300);
+    background-color: #fff;
+  }
+  input:focus,
+  select:focus,
+  textarea:focus {
+    border-color: var(--color-cn-violeta);
+    box-shadow: 0 0 0 3px #e3e3f0;
+    outline: none;
+  }
+  button,
+  a {
+    transition:
+      background-color 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      color 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+}
+
+/* Botó principal: negre amb hover violeta, com al design system. */
+.bg-blue-700:hover:not(:disabled),
+.bg-gray-900:hover:not(:disabled) {
+  background-color: var(--color-cn-violeta);
 }
