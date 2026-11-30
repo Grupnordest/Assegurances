@@ -19,7 +19,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <nav className="mx-auto flex max-w-4xl flex-wrap items-center gap-x-2 px-2 py-1">
           <Link href="/" className="mr-2 inline-flex min-h-11 items-center gap-2 px-2 font-medium tracking-tight text-black">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/isotip.svg" alt="" width={24} height={24} className="h-6 w-6" />
+            <img src="/logo-grupnordest.png" alt="Grup Nordest" width={90} height={24} className="h-6 w-[90px] object-cover" />
             {t.app.titol}
           </Link>
           <Link href="/" className={enllac}>
