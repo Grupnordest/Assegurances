@@ -183,3 +183,31 @@ describe("Rebut de cartera (Clase 30)", () => {
     expect(quadraMare([{ prima_total: 150 }], { prima_total: 150.02 })).toBe(false);
   });
 });
+
+describe("CSV de la Corredoria", () => {
+  // Mateix format que el fitxer real: Windows-1252, ";", espais a les capçaleres, imports en dos formats.
+  const csv =
+    "Recibo; Póliza; Ramo; Clase; Inicio cobertura; Fin cobertura; Prima total; Prima neta; Líquido; Situación; Fecha situación; Datos adicionales\r\n" +
+    "1-F;BIFR0192;71805;30-Cartera;04.12.2026;04.06.2027;1.380,92;1269,13;1280,80;Pendiente;01.06.2026;\r\n" +
+    "2-P;BIFR019200BM;71805;30-Cartera;04.12.2026;04.06.2027;304,9;278,45;282,62;Pendiente;01.06.2026;6738 GGV\r\n" +
+    "3-T;549668334;71805;30-Cartera;04.12.2026;04.06.2027;1.076,02;990,68;998,18;Pendiente;01.10.2026;1639 NSX\r\n";
+  const win1252 = (s: string) => Uint8Array.from([...s].map((c) => c.charCodeAt(0)));
+
+  it("llegeix les línies, la mare i quadra (Windows-1252)", () => {
+    const r = llegeixRebuts(win1252(csv));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.linies.map((l) => [l.matricula, l.prima_total, l.prima_neta, l.inici])).toEqual([
+      ["6738GGV", 304.9, 278.45, "2026-12-04"],
+      ["1639NSX", 1076.02, 990.68, "2026-12-04"],
+    ]);
+    const c = separaCartera(r.linies, r.mares);
+    expect(c?.ok && c.mare).toEqual({ inici: "2026-12-04", prima_total: 1380.92 });
+    expect(c?.ok && quadraMare(c.linies, c.mare)).toBe(true);
+  });
+
+  it("també en UTF-8 i amb cometes", () => {
+    const r = llegeixRebuts(new TextEncoder().encode(csv.replace("6738 GGV", '"6738 GGV"')));
+    expect(r.ok && r.linies.length).toBe(2);
+  });
+});

@@ -122,10 +122,65 @@ export function classificaClase(clase: string): TipusRebut {
   return "desconeguda";
 }
 
-/** Llegeix un Excel de rebuts de la Corredoria (PRD FR-24). Funció pura. */
+/** Excel (.xlsx és un ZIP, .xls un document OLE) o text: el CSV de la Corredoria. */
+function esExcel(b: Uint8Array): boolean {
+  return (b[0] === 0x50 && b[1] === 0x4b) || (b[0] === 0xd0 && b[1] === 0xcf);
+}
+
+/**
+ * CSV de la Corredoria: separat per ";" (o ","), en UTF-8 o Windows-1252, amb cometes opcionals.
+ * Totes les cel·les es tornen com a text: els imports i les dates es llegeixen després, sense que
+ * cap biblioteca els interpreti (p. ex. "17.279,73" o "04.12.2026").
+ */
+export function llegeixCsv(b: Uint8Array): string[][] {
+  let txt: string;
+  try {
+    txt = new TextDecoder("utf-8", { fatal: true }).decode(b);
+  } catch {
+    txt = new TextDecoder("windows-1252").decode(b);
+  }
+  txt = txt.replace(/^﻿/, "");
+  const primera = txt.split(/\r?\n/, 1)[0];
+  const sep = (primera.match(/;/g)?.length ?? 0) >= (primera.match(/,/g)?.length ?? 0) ? ";" : ",";
+  const files: string[][] = [];
+  let fila: string[] = [];
+  let cel = "";
+  let cometes = false;
+  for (let i = 0; i < txt.length; i++) {
+    const c = txt[i];
+    if (cometes) {
+      if (c === '"' && txt[i + 1] === '"') {
+        cel += '"';
+        i++;
+      } else if (c === '"') cometes = false;
+      else cel += c;
+    } else if (c === '"') cometes = true;
+    else if (c === sep) {
+      fila.push(cel);
+      cel = "";
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && txt[i + 1] === "\n") i++;
+      fila.push(cel);
+      files.push(fila);
+      fila = [];
+      cel = "";
+    } else cel += c;
+  }
+  if (cel !== "" || fila.length) {
+    fila.push(cel);
+    files.push(fila);
+  }
+  return files;
+}
+
+/** Llegeix un Excel o CSV de rebuts de la Corredoria (PRD FR-24). Funció pura. */
 export function llegeixRebuts(fitxer: ArrayBuffer | Uint8Array): ResultatRebuts {
   let files: unknown[][];
-  try {
+  const bytes = fitxer instanceof Uint8Array ? fitxer : new Uint8Array(fitxer);
+  if (bytes.length > 0 && !esExcel(bytes)) {
+    files = llegeixCsv(bytes);
+    if (files.length > MAX_FILES) return { ok: false, error: "massa-files", maxim: MAX_FILES };
+  } else try {
     const llibre = XLSX.read(fitxer, { type: "array", cellDates: false, dense: true, sheetRows: MAX_FILES });
     const full = llibre.Sheets[llibre.SheetNames[0]];
     if (!full) return { ok: false, error: "illegible" };

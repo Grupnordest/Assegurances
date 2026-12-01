@@ -56,7 +56,7 @@ export async function importaRebuts(_prev: EstatImportacio, formData: FormData):
       resultats.push({ nom, error: e.mida });
       continue;
     }
-    if (!/\.xlsx?$/i.test(fitxer.name)) {
+    if (!/\.(xlsx?|csv)$/i.test(fitxer.name)) {
       resultats.push({ nom, error: e.tipus });
       continue;
     }

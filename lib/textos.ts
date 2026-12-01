@@ -440,7 +440,7 @@ export const t = {
   rebuts: {
     titol: "Rebuts de la corredoria",
     ajuda:
-      "Puja els Excel de rebuts que envia la corredoria (un o diversos alhora). Cada línia es desa una sola vegada i es casa per matrícula: les emissions donen la prima al vehicle i els extorns tanquen la baixa si l'import quadra (±1 €).",
+      "Puja els Excel o CSV de rebuts que envia la corredoria (un o diversos alhora). Cada línia es desa una sola vegada i es casa per matrícula: les emissions donen la prima al vehicle i els extorns tanquen la baixa si l'import quadra (±1 €).",
     boto: "Importa els rebuts",
     carregant: "Important…",
     recasades: (n: number) => `${n} línies anteriors sense casar s'han casat ara.`,
@@ -487,7 +487,7 @@ export const t = {
       senseFitxer: "Tria almenys un fitxer.",
       massaFitxers: (max: number) => `Com a molt ${max} fitxers alhora.`,
       mida: "El fitxer és massa gran (màxim 4 MB).",
-      tipus: "El fitxer ha de ser un Excel (.xls o .xlsx).",
+      tipus: "El fitxer ha de ser un Excel (.xls o .xlsx) o un CSV.",
       illegible: "No s'ha pogut llegir el fitxer. Comprova que és l'Excel de rebuts de la corredoria.",
       senseCapcaleres: "No s'ha trobat la capçalera (Recibo … Datos adicionales).",
       massaFiles: (max: number) => `El fitxer té més de ${max} files.`,

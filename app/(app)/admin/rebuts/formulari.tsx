@@ -20,7 +20,7 @@ export default function FormulariRebuts() {
           name="fitxers"
           multiple
           required
-          accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+          accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
           onChange={(e) => {
             const llista = [...(e.target.files ?? [])];
             // Tota la pujada va en una sola petició (límit de 5 MB a next.config.ts).
