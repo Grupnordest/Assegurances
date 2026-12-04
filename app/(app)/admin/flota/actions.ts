@@ -143,13 +143,7 @@ export async function enviaProassa(_prev: EstatAccio, formData: FormData): Promi
     // Data de l'Estoc en hora de Madrid ("YYYY-MM-DD").
     const data = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(new Date(estat.estoc.data_estoc));
     const nomFitxer = `VO PARA SEGURO ${data}.xlsx`;
-    const correu = correuEstocProassa({
-      data,
-      total: estat.actual.length,
-      altes: estat.altes,
-      baixes: estat.baixes,
-      signatura: config.signatura,
-    });
+    const correu = correuEstocProassa({ data, total: estat.actual.length, signatura: config.signatura });
     // Res no es reserva ni s'envia fins que l'usuari ha vist aquest correu exacte.
     const vista = previsualitza(config, correu, dest, [nomFitxer]);
     if (calConfirmar(formData, vista)) return { previsualitzacio: vista };

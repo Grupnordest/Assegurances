@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ROLS, type Rol } from "@/lib/acces";
+import { CARRECS, type Carrec } from "@/lib/carrecs";
 import { t } from "@/lib/textos";
 import { desaUsuari, type EstatFormulari } from "./actions";
 
 type Props = {
   centres: { id: number; nom: string }[];
-  usuari?: { id: string; nom: string; email: string; centreId: number | null; rols: Rol[] };
+  usuari?: { id: string; nom: string; email: string; centreId: number | null; rols: Rol[]; carrec: Carrec | null };
 };
 
 const camp = "w-full rounded-md border px-3 py-2";
@@ -44,6 +45,20 @@ export default function FormulariUsuari({ centres, usuari }: Props) {
           {centres.map((c) => (
             <option key={c.id} value={c.id}>
               {c.nom}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="block space-y-1">
+        <span className="text-sm text-gray-600">{t.usuaris.camps.carrec}</span>
+        <select name="carrec" required defaultValue={usuari?.carrec ?? ""} className={camp}>
+          <option value="" disabled>
+            {t.usuaris.triaCarrec}
+          </option>
+          {CARRECS.map((c) => (
+            <option key={c} value={c}>
+              {t.carrecs[c]}
             </option>
           ))}
         </select>

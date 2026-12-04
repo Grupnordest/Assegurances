@@ -1,4 +1,4 @@
-import { avisDelTestimoni } from "@/lib/avisos/servidor";
+import { avisDelTestimoni, dataMaximaResposta } from "@/lib/avisos/servidor";
 import type { Resposta } from "@/lib/avisos/regles";
 import { sumaDies } from "@/lib/avisos/regles";
 import { esTestimoni, hashTestimoni } from "@/lib/avisos/testimoni";
@@ -22,6 +22,7 @@ export default async function AvisPage({
   const { r } = await searchParams;
   const obert = esTestimoni(testimoni) ? await avisDelTestimoni(hashTestimoni(testimoni)) : null;
   const avui = avuiMadrid();
+  const maxim = obert ? await dataMaximaResposta(obert.usuariId, obert.avis.vehicle.data_alta) : null;
 
   return (
     <main className="mx-auto max-w-md space-y-4 px-4 py-8">
@@ -48,6 +49,7 @@ export default async function AvisPage({
             inicial={(r as Resposta) ?? null}
             avui={avui}
             dema={sumaDies(avui, 1)}
+            maxim={maxim}
           />
         </>
       )}

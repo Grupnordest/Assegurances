@@ -80,17 +80,11 @@ describe("enviament d'estoc a Proassa", () => {
     expect(sense.ok && destinatarisProassa(sense.config)).toBeNull();
   });
 
-  it("el cos porta data, total, altes i baixes", () => {
-    const c = correuEstocProassa({ data: "2026-11-18", total: 270, altes: ["1111AAA"], baixes: ["2222BBB", "3333CCC"], signatura: "Nuri" });
+  it("correu en castellà amb data i total, sense altes ni baixes", () => {
+    const c = correuEstocProassa({ data: "2026-11-18", total: 270, signatura: "Nuri" });
     expect(c.assumpte).toContain("18/11/2026");
-    expect(c.cos).toContain("a data 18/11/2026 (270 vehicles)");
-    expect(c.cos).toContain("Altes (1):\n- 1111AAA");
-    expect(c.cos).toContain("Baixes (2):\n- 2222BBB\n- 3333CCC");
-  });
-
-  it("sense canvis ho diu", () => {
-    const c = correuEstocProassa({ data: "2026-11-18", total: 1, altes: [], baixes: [], signatura: "Nuri" });
-    expect(c.cos).toContain("Sense canvis");
+    expect(c.cos).toContain("a fecha 18/11/2026 (270 vehículos)");
+    expect(c.cos).not.toMatch(/Altes|Baixes/);
   });
 });
 

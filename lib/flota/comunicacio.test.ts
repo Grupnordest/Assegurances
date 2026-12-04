@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   desDeEstoc,
   diferencies,
+  duplicats,
   generaExcel,
   llegeixLlistaFlota,
+  llistaPerProassa,
+  MATRICULA_FIXA,
   tipusDeModel,
   uneixLlistes,
 } from "./comunicacio";
@@ -95,5 +98,45 @@ describe("llegeixLlistaFlota: casos de la revisió", () => {
     wb.Workbook = { Sheets: [{ Hidden: 0 }, { Hidden: 1 }] };
     const r = llegeixLlistaFlota(new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" })));
     expect(r.ok && r.vehicles.map((v) => v.matricula)).toEqual(["0122MBP"]);
+  });
+});
+
+describe("llistaPerProassa", () => {
+  const v = (matricula: string, marca: string | null = "RENAULT") => ({ matricula, marca, tipo: "TURISMO" });
+
+  it("treu els vehicles de Masnou, corregeix marques i afegeix la matrícula fixa", () => {
+    const r = llistaPerProassa(
+      [v("1111AAA"), v("2222BBB", "Renault V.I"), v("NA9401BB", "DACIA"), v("3333CCC", "RENAULT V.I.")],
+      ["1111AAA"],
+    );
+    expect(r).toEqual([
+      v("2222BBB", "RENAULT"),
+      v("3333CCC", "RENAULT"),
+      MATRICULA_FIXA,
+      v("NA9401BB", "ALPINE"),
+    ]);
+  });
+
+  it("la matrícula fixa no es duplica i sempre porta VARIOS MULTIMARCA", () => {
+    expect(llistaPerProassa([v("56445BCM", "RENAULT")], [])).toEqual([MATRICULA_FIXA]);
+  });
+});
+
+describe("duplicats", () => {
+  const v = (matricula: string) => ({ matricula, marca: null, tipo: "TURISMO" });
+  it("llista les matrícules que surten a més d'una font, amb les fonts", () => {
+    expect(
+      duplicats([
+        { nom: "estoc", vehicles: [v("1111AAA"), v("2222BBB")] },
+        { nom: "immobilitzats", vehicles: [v("2222BBB"), v("3333CCC")] },
+        { nom: "campers", vehicles: [v("2222BBB"), v("3333CCC"), v("4444DDD")] },
+      ]),
+    ).toEqual([
+      { matricula: "2222BBB", fonts: ["estoc", "immobilitzats", "campers"] },
+      { matricula: "3333CCC", fonts: ["immobilitzats", "campers"] },
+    ]);
+  });
+  it("sense repeticions, cap", () => {
+    expect(duplicats([{ nom: "estoc", vehicles: [v("1111AAA")] }, { nom: "campers", vehicles: [] }])).toEqual([]);
   });
 });

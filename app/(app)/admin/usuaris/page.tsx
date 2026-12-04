@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ROLS, type Rol } from "@/lib/acces";
+import type { Carrec } from "@/lib/carrecs";
 import { createClient } from "@/lib/supabase/server";
 import { t } from "@/lib/textos";
 import { esAdmin, exigeixUsuariActiu } from "@/lib/usuari-actual";
@@ -14,6 +15,7 @@ type Fila = {
   email: string;
   actiu: boolean;
   centre_id: number | null;
+  carrec: Carrec | null;
   centres: { nom: string } | null;
   usuari_rols: { rol: Rol }[];
 };
@@ -29,7 +31,7 @@ export default async function UsuarisPage({ searchParams }: { searchParams: Prom
     supabase.from("centres").select("id, nom").order("id").returns<{ id: number; nom: string }[]>(),
     supabase
       .from("usuaris")
-      .select("id, nom, email, actiu, centre_id, centres(nom), usuari_rols(rol)")
+      .select("id, nom, email, actiu, centre_id, carrec, centres(nom), usuari_rols(rol)")
       .order("nom")
       .returns<Fila[]>(),
   ]);
@@ -60,7 +62,7 @@ export default async function UsuarisPage({ searchParams }: { searchParams: Prom
           key={editat?.id ?? "nou"}
           centres={centres}
           usuari={
-            editat && { id: editat.id, nom: editat.nom, email: editat.email, centreId: editat.centre_id, rols: editat.rols }
+            editat && { id: editat.id, nom: editat.nom, email: editat.email, centreId: editat.centre_id, rols: editat.rols, carrec: editat.carrec }
           }
         />
       )}
@@ -109,6 +111,13 @@ export default async function UsuarisPage({ searchParams }: { searchParams: Prom
                 <p className="break-all text-sm text-gray-600">{u.email}</p>
                 <p className="text-sm text-gray-600">
                   {u.centres?.nom ?? t.usuaris.totsCentres} · {u.rols.map((r) => t.rols[r]).join(", ")}
+                </p>
+                <p className="text-sm">
+                  {u.carrec ? (
+                    <span className="text-gray-600">{t.carrecs[u.carrec]}</span>
+                  ) : (
+                    <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{t.usuaris.senseCarrec}</span>
+                  )}
                 </p>
               </div>
               <div className="flex items-start gap-2">

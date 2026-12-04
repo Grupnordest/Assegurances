@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { esDelDomini, normalitzaEmail, ROLS, type Rol } from "@/lib/acces";
+import { CARRECS } from "@/lib/carrecs";
 import { t } from "@/lib/textos";
 
 export type UsuariRegles = { id: string; email: string; actiu: boolean; rols: Rol[] };
@@ -19,6 +20,7 @@ export const usuariSchema = z.object({
     z.coerce.number({ invalid_type_error: e.centre }).int(e.centre).positive(e.centre).nullable(),
   ),
   rols: z.array(z.enum(ROLS, { errorMap: () => ({ message: e.rols }) })).min(1, e.rols),
+  carrec: z.enum(CARRECS, { errorMap: () => ({ message: e.carrec }) }),
 });
 
 export type DadesUsuari = z.infer<typeof usuariSchema>;
@@ -61,6 +63,7 @@ export function missatgeErrorBd(error: { code?: string; message?: string } | nul
     if (error.message?.includes("ultim_admin")) return e.ultimAdmin;
     if (error.message?.includes("no_trobat")) return e.noTrobat;
     if (error.message?.includes("sense_rols")) return e.rols;
+    if (error.message?.includes("sense_carrec")) return e.carrec;
   }
   return e.generic;
 }

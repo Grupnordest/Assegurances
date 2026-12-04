@@ -1,4 +1,5 @@
 import type { MotiuDenegacio, Rol } from "./acces";
+import type { Carrec, Departament } from "./carrecs";
 
 /** Tots els textos de la interfície (català). */
 export const t = {
@@ -60,6 +61,7 @@ export const t = {
       centre: "Centre",
       cobertura: "Cobertura",
       dataPrevista: "Data prevista de baixa (opcional)",
+      dataPrevistaAssessor: "Data prevista de baixa (obligatòria: com a molt 7 dies després de l'alta)",
       comentari: "Comentari (opcional)",
       fotos: "Fotos del vehicle",
       ajudaFotos: "Fes el cotxe sencer. Els laterals, fets de costat i rectes.",
@@ -83,6 +85,9 @@ export const t = {
       motiu: "Tria el Motiu.",
       data: "La data d'alta ha de ser avui o més endavant.",
       dataPrevista: "La data prevista de baixa ha de ser posterior a la d'alta.",
+      limitAssessor: "Com a Assessor de venda has d'indicar la data de baixa (com a molt 7 dies).",
+      limitAssessorMax: (max: string) =>
+        `Com a Assessor de venda has d'indicar la data de baixa (com a molt 7 dies): com a molt el ${max}.`,
       centre: "Tria el centre.",
       cobertura: "Tria la cobertura.",
       fotos: "Cal fer les 4 fotos (davant, darrere i els dos costats).",
@@ -155,6 +160,8 @@ export const t = {
     },
     previa: {
       titol: "Vista prèvia de l'enviament",
+      duplicatsTitol: (n: number) => `Atenció: ${n} matrícules surten a més d'un fitxer (s'envien un sol cop)`,
+      fonts: { estoc: "Estoc de Spiga", immobilitzats: "Immobilitzats i VO pendents", campers: "Campers" } as Record<string, string>,
       total: (n: number) => `${n} vehicles a enviar`,
       respecteA: (data: string, n: number) => `Canvis respecte a l'últim enviament (${data}, ${n} vehicles):`,
       altes: (n: number) => `Altes (${n})`,
@@ -351,6 +358,33 @@ export const t = {
       document: "No s'ha pogut desar el document. Torna-ho a provar.",
     },
   },
+  consulta: {
+    titol: "Està assegurat?",
+    placeholder: "Matrícula",
+    cerca: "Consulta",
+    cercant: "Consultant…",
+    totRisc: "Assegurat a Tot risc (Masnou)",
+    tercers: "Assegurat a Tercers (Masnou)",
+    flota: "Assegurat a la Flota VO (Proassa)",
+    noAssegurat: "Aquest vehicle NO està assegurat",
+    demanarAlta: "Demanar l'alta",
+    estat: (e: string) => `Estat: ${e}`,
+    estats: {
+      sollicitat: "Sol·licitat (pendent de validar)",
+      enviat: "Enviat a la corredoria",
+      assegurat: "Assegurat",
+      baixa_enviada: "Baixa enviada",
+    } as Record<string, string>,
+    alta: (d: string) => `Alta: ${d}`,
+    previstaBaixa: (d: string) => `Data prevista de baixa: ${d}`,
+    responsable: (n: string) => `Responsable: ${n}`,
+    enviament: (d: string) => `A la llista enviada a Proassa el ${d}`,
+    errors: {
+      permis: "No tens permís per fer aquesta acció.",
+      matricula: "Matrícula no vàlida.",
+      generic: "No s'ha pogut fer la consulta. Torna-ho a provar.",
+    },
+  },
   inici: {
     hola: (nom: string) => `Hola, ${nom}`,
     centre: "Centre",
@@ -369,6 +403,25 @@ export const t = {
     cap_postvenda: "Cap de postvenda",
     administracio: "Administració",
   } satisfies Record<Rol, string>,
+  carrecs: {
+    assessor_venda_vn: "Assessor de venda VN",
+    assessor_venda_vo: "Assessor de venda VO",
+    assessor_taller: "Assessor de taller (recepció)",
+    cap_taller: "Cap de taller",
+    cap_vendes: "Cap de vendes",
+    administracio: "Administració",
+    direccio: "Direcció",
+    altres: "Altres",
+  } satisfies Record<Carrec, string>,
+  departaments: {
+    vn: "VN",
+    vo: "VO",
+    postvenda: "Postvenda",
+    backoffice: "Backoffice",
+  } satisfies Record<Departament, string>,
+  avisos: {
+    limitAssessor: (max: string) => `Com a Assessor de venda, com a molt el pots mantenir fins al ${max}.`,
+  },
   usuaris: {
     titol: "Usuaris",
     nou: "Nou usuari",
@@ -389,7 +442,10 @@ export const t = {
       email: "Correu",
       centre: "Centre",
       rols: "Rols",
+      carrec: "Càrrec",
     },
+    triaCarrec: "Tria un càrrec…",
+    senseCarrec: "Sense càrrec",
     avisSenseCapPostvenda:
       "No hi ha cap usuari actiu amb el rol Cap de postvenda. Les altes i baixes dels VS no tindran qui les validi.",
     errors: {
@@ -400,6 +456,7 @@ export const t = {
       nom: "Cal indicar el nom.",
       rols: "Tria com a mínim un rol.",
       centre: "Tria un centre.",
+      carrec: "Tria un càrrec.",
       generic: "No s'ha pogut desar. Torna-ho a provar.",
       noTrobat: "Aquest usuari no existeix.",
       propiCorreu: "No pots canviar el teu propi correu: perdries l'accés.",

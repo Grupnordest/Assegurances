@@ -51,7 +51,7 @@ describe("hiHaCapPostvendaActiu", () => {
 });
 
 describe("usuariSchema", () => {
-  const base = { nom: "Anna", email: " Anna@GrupNordest.com ", centreId: "5", rols: ["sollicitant"] };
+  const base = { nom: "Anna", email: " Anna@GrupNordest.com ", centreId: "5", rols: ["sollicitant"], carrec: "assessor_venda_vo" };
 
   it("normalitza el correu i accepta dades vàlides", () => {
     const r = usuariSchema.safeParse(base);
@@ -62,6 +62,14 @@ describe("usuariSchema", () => {
     expect(usuariSchema.safeParse({ ...base, email: "anna@gmail.com" }).success).toBe(false);
     expect(usuariSchema.safeParse({ ...base, rols: [] }).success).toBe(false);
     expect(usuariSchema.safeParse({ ...base, nom: "  " }).success).toBe(false);
+  });
+
+  it("el càrrec és obligatori i de la llista", () => {
+    for (const carrec of ["", null, "venedor"]) {
+      const r = usuariSchema.safeParse({ ...base, carrec });
+      expect(r.success).toBe(false);
+      expect(!r.success && r.error.issues[0].message).toBe("Tria un càrrec.");
+    }
   });
 
   it("centre buit = tots els centres", () => {

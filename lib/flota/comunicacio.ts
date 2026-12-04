@@ -84,6 +84,39 @@ export function uneixLlistes(...llistes: VehicleFlota[][]): VehicleFlota[] {
   return [...m.values()].sort((a, b) => a.matricula.localeCompare(b.matricula));
 }
 
+/** Matrícula que s'envia sempre a Proassa encara que no surti a cap fitxer (decisió del client, 2026-12-03). */
+export const MATRICULA_FIXA: VehicleFlota = { matricula: "56445BCM", marca: "VARIOS MULTIMARCA", tipo: "TURISMO" };
+
+/** Marques que Spiga escriu malament i sempre s'han de corregir. */
+const MARCA_PER_MATRICULA: Record<string, string> = { NA9401BB: "ALPINE" };
+
+/** Corregeix la marca: "RENAULT V.I" → "RENAULT"; les matrícules de MARCA_PER_MATRICULA porten la seva marca. */
+export function corregeixMarca(v: VehicleFlota): VehicleFlota {
+  const fixa = MARCA_PER_MATRICULA[v.matricula];
+  if (fixa) return { ...v, marca: fixa };
+  if (v.marca && /^RENAULT\s*V\.?\s*I\.?$/i.test(v.marca.trim())) return { ...v, marca: "RENAULT" };
+  return v;
+}
+
+/**
+ * Llista final per a Proassa: treu els vehicles que ja són a la pòlissa Tot risc de Masnou,
+ * corregeix marques i afegeix sempre la matrícula fixa. Ordenat per matrícula.
+ */
+export function llistaPerProassa(vehicles: VehicleFlota[], ambMasnou: Iterable<string>): VehicleFlota[] {
+  const fora = new Set(ambMasnou);
+  return uneixLlistes([MATRICULA_FIXA], vehicles.filter((v) => !fora.has(v.matricula)).map(corregeixMarca));
+}
+
+/** Matrícules que surten a més d'una font (Estoc, immobilitzats, campers), amb els noms de les fonts. */
+export function duplicats(fonts: { nom: string; vehicles: VehicleFlota[] }[]): { matricula: string; fonts: string[] }[] {
+  const m = new Map<string, string[]>();
+  for (const f of fonts) for (const v of new Set(f.vehicles.map((x) => x.matricula))) m.set(v, [...(m.get(v) ?? []), f.nom]);
+  return [...m.entries()]
+    .filter(([, n]) => n.length > 1)
+    .map(([matricula, n]) => ({ matricula, fonts: n }))
+    .sort((a, b) => a.matricula.localeCompare(b.matricula));
+}
+
 /** Altes = a l'actual i no a l'anterior; baixes = a l'anterior i no a l'actual. Ordenades. */
 export function diferencies(anterior: string[], actual: string[]): { altes: string[]; baixes: string[] } {
   const a = new Set(anterior);

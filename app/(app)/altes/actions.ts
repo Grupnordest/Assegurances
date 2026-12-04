@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { correusAmbRol, enviaAvis } from "@/lib/altes/avisos";
 import { MIME_ADJUNT, tipusAdjunt } from "@/lib/altes/fitxers";
 import { altaSchema, FOTOS, MIDA_FITXER, MIDA_TOTAL_ADJUNTS, rolValidador } from "@/lib/altes/regles";
-import { avisFaltenDocuments, avisSollicitudAlta } from "@/lib/correu/plantilles";
+import { dataMaximaAssessor, errorLimitAssessor, esAssessorVenda } from "@/lib/carrecs";
+import { avisFaltenDocuments, avisSollicitudAlta, dataCurta } from "@/lib/correu/plantilles";
 import { descarregaPdf, esborraPdf, pujaPdf } from "@/lib/documents";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { normalitzaMatricula } from "@/lib/estoc/matricula";
@@ -72,9 +73,10 @@ async function fitxer(valor: FormDataEntryValue | null, nomesImatge: boolean) {
   return { bytes, tipus };
 }
 
-function missatgeBd(err: { code?: string; message?: string }): string {
+function missatgeBd(err: { code?: string; message?: string }, dataAlta: string): string {
   const m = err.message ?? "";
   if (err.code === "42501") return e.permis;
+  if (m.includes("limit_assessor")) return e.limitAssessorMax(dataCurta(dataMaximaAssessor(dataAlta)));
   if (m.includes("fora_estoc")) return e.foraEstoc;
   if (m.includes("ja_assegurat") || err.code === "23505") return e.jaAssegurat;
   if (m.includes("data_passada")) return e.data;
@@ -100,6 +102,12 @@ export async function creaAlta(_prev: EstatAlta, formData: FormData): Promise<Es
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? e.generic };
   const d = parsed.data;
+  // Assessor de venda: data prevista obligatòria i com a molt alta + 7 dies (l'RPC ho torna a comprovar).
+  if (esAssessorVenda(usuari.carrec)) {
+    const limit = errorLimitAssessor(d.dataAlta, d.dataPrevista);
+    if (limit === "falta") return { error: e.limitAssessor };
+    if (limit === "massa") return { error: e.limitAssessorMax(dataCurta(dataMaximaAssessor(d.dataAlta))) };
+  }
 
   const fotos = [];
   for (const f of FOTOS) {
@@ -159,7 +167,7 @@ export async function creaAlta(_prev: EstatAlta, formData: FormData): Promise<Es
       // Resposta de la base de dades: la sol·licitud no s'ha creat, es pot netejar.
       console.error("Error creant la sol·licitud d'alta", error);
       await Promise.all(pujats.map(esborraPdf));
-      return { error: missatgeBd(error) };
+      return { error: missatgeBd(error, d.dataAlta) };
     }
   } catch (err) {
     // Sense resposta: potser s'ha creat igualment, així que no s'esborren els fitxers.

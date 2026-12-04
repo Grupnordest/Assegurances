@@ -21,6 +21,7 @@ export default function FormulariResposta({
   inicial,
   avui,
   dema,
+  maxim,
 }: {
   tipus: TipusAvis;
   testimoni?: string;
@@ -28,6 +29,8 @@ export default function FormulariResposta({
   inicial: Resposta | null;
   avui: string;
   dema: string;
+  /** Data màxima de "fins al" (Assessor de venda: alta + 7 dies); per defecte, d'aquí a un any. */
+  maxim?: string | null;
 }) {
   const [estat, accio, pendent] = useActionState<EstatResposta, FormData>(
     testimoni ? respostaPerEnllac : respostaAmbSessio,
@@ -37,6 +40,8 @@ export default function FormulariResposta({
   const [resposta, setResposta] = useState<Resposta>(inicial && opcions.includes(inicial) ? inicial : opcions[0]);
   const ambData = resposta !== "mante";
   const minim = resposta === "mante_fins" ? dema : avui;
+  const unAny = sumaDies(avui, MAX_DIES_MANTE);
+  const limitFins = maxim && maxim < unAny ? maxim : unAny;
 
   if (estat.ok) return <p className="rounded-md bg-green-50 p-3 text-green-800">{estat.ok}</p>;
 
@@ -61,7 +66,7 @@ export default function FormulariResposta({
             name="data"
             required
             min={minim}
-            max={resposta === "mante_fins" ? sumaDies(avui, MAX_DIES_MANTE) : undefined}
+            max={resposta === "mante_fins" ? limitFins : undefined}
             defaultValue={minim}
             className="w-full rounded-md border bg-white px-3 py-2 sm:w-auto"
           />

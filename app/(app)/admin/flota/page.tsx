@@ -69,6 +69,18 @@ export default async function FlotaPage() {
       <div className={caixa}>
         <p className="font-medium">{tf.previa.titol}</p>
         <p className="text-sm">{tf.previa.total(estat.actual.length)}</p>
+        {estat.duplicats.length > 0 && (
+          <div role="status" className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="font-medium">{tf.previa.duplicatsTitol(estat.duplicats.length)}</p>
+            <ul className="space-y-0.5">
+              {estat.duplicats.map((d) => (
+                <li key={d.matricula}>
+                  <span className="font-semibold">{d.matricula}</span>: {d.fonts.map((f) => tf.previa.fonts[f] ?? f).join(", ")}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {estat.ultim ? (
           <>
             <p className="text-sm text-gray-700">

@@ -16,7 +16,11 @@ const base = {
 describe("qui valida", () => {
   it("VS només el Cap de postvenda; la resta, els Validadors; Administració tot", () => {
     expect(rolValidador("vs")).toBe("cap_postvenda");
-    expect(rolValidador("familia")).toBe("validador");
+    expect(rolValidador("familia")).toBe("administracio");
+    expect(rolValidador("personal")).toBe("administracio");
+    expect(rolValidador("demo")).toBe("validador");
+    expect(potValidar(["validador"], "familia")).toBe(false);
+    expect(potValidar(["administracio"], "personal")).toBe(true);
     expect(potValidar(["validador"], "vs")).toBe(false);
     expect(potValidar(["cap_postvenda"], "vs")).toBe(true);
     expect(potValidar(["cap_postvenda"], "client")).toBe(false);

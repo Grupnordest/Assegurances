@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useState } from "react";
+import { dataMaximaAssessor } from "@/lib/carrecs";
 import { COBERTURES, FOTOS, MIDA_TOTAL_ADJUNTS, MOTIUS_ALTA } from "@/lib/altes/regles";
 import { redueixImatge } from "@/lib/imatges";
 import { t } from "@/lib/textos";
@@ -16,11 +17,15 @@ export default function FormulariAlta({
   centres,
   centreDefecte,
   avui,
+  assessor,
 }: {
   centres: { id: number; nom: string }[];
   centreDefecte: number | null;
   avui: string;
+  /** Assessor de venda: data prevista obligatòria, com a molt alta + 7 dies. */
+  assessor: boolean;
 }) {
+  const [dataAlta, setDataAlta] = useState(avui);
   const [text, setText] = useState("");
   const [cercant, setCercant] = useState(false);
   const [cerca, setCerca] = useState<ResultatCerca | null>(null);
@@ -128,7 +133,15 @@ export default function FormulariAlta({
             </label>
             <label className="space-y-1">
               <span className="block text-sm text-gray-600">{ta.camps.dataAlta}</span>
-              <input type="date" name="dataAlta" required min={avui} defaultValue={avui} className={camp} />
+              <input
+                type="date"
+                name="dataAlta"
+                required
+                min={avui}
+                defaultValue={avui}
+                onChange={(ev) => setDataAlta(ev.target.value)}
+                className={camp}
+              />
             </label>
             <label className="space-y-1">
               <span className="block text-sm text-gray-600">{ta.camps.centre}</span>
@@ -182,8 +195,17 @@ export default function FormulariAlta({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="space-y-1">
-              <span className="block text-sm text-gray-600">{ta.camps.dataPrevista}</span>
-              <input type="date" name="dataPrevista" min={avui} className={camp} />
+              <span className="block text-sm text-gray-600">
+                {assessor ? ta.camps.dataPrevistaAssessor : ta.camps.dataPrevista}
+              </span>
+              <input
+                type="date"
+                name="dataPrevista"
+                required={assessor}
+                min={dataAlta || avui}
+                max={assessor && dataAlta ? dataMaximaAssessor(dataAlta) : undefined}
+                className={camp}
+              />
             </label>
             <label className="space-y-1">
               <span className="block text-sm text-gray-600">{ta.camps.comentari}</span>

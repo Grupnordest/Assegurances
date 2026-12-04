@@ -16,7 +16,10 @@ export const MIDA_FITXER = 2.5 * 1024 * 1024;
 
 /** Rol que valida cada Motiu (Administració ho pot validar tot). */
 export function rolValidador(motiu: MotiuAlta): Rol {
-  return motiu === "vs" ? "cap_postvenda" : "validador";
+  if (motiu === "vs") return "cap_postvenda";
+  // Família i Personal empresa: només Administració (decisió de l'usuari, 2026-12-04).
+  if (motiu === "familia" || motiu === "personal") return "administracio";
+  return "validador";
 }
 
 export function potValidar(rols: Rol[], motiu: MotiuAlta): boolean {

@@ -1,11 +1,13 @@
 import FormulariResposta from "@/app/avis/[testimoni]/formulari-resposta";
 import { sumaDies, type TipusAvis } from "@/lib/avisos/regles";
+import { dataMaximaAssessor, teLimitAssessor } from "@/lib/carrecs";
 import { dataCurta } from "@/lib/correu/plantilles";
 import { avuiMadrid } from "@/lib/dies-laborables";
 import { createClient } from "@/lib/supabase/server";
 import { t } from "@/lib/textos";
 import { esAdmin, exigeixUsuariActiu } from "@/lib/usuari-actual";
 import BotoRevisa from "./boto-revisa";
+import Consulta from "./consulta";
 
 // Respondre "baixa" des de la safata envia el correu a la corredoria.
 export const maxDuration = 60;
@@ -40,10 +42,13 @@ export default async function IniciPage() {
   if (error) throw error;
   const avisos = [...new Map(enllacos.map((e) => [e.avisos.id, e.avisos])).values()];
   const avui = avuiMadrid();
+  const limitAssessor = teLimitAssessor(usuari.carrec, usuari.rols);
 
   return (
     <section className="space-y-4">
       <h1 className="text-2xl font-semibold">{t.inici.hola(usuari.nom)}</h1>
+
+      <Consulta />
 
       <div className="space-y-3 rounded-md border bg-white p-4">
         <p className="font-medium">Els meus avisos</p>
@@ -61,7 +66,14 @@ export default async function IniciPage() {
                   {PREGUNTA[a.tipus]}
                   {a.vehicles_assegurats.data_alta && ` Alta: ${dataCurta(a.vehicles_assegurats.data_alta)}.`}
                 </p>
-                <FormulariResposta tipus={a.tipus} avisId={a.id} inicial={null} avui={avui} dema={sumaDies(avui, 1)} />
+                <FormulariResposta
+                  tipus={a.tipus}
+                  avisId={a.id}
+                  inicial={null}
+                  avui={avui}
+                  dema={sumaDies(avui, 1)}
+                  maxim={limitAssessor && a.vehicles_assegurats.data_alta ? dataMaximaAssessor(a.vehicles_assegurats.data_alta) : null}
+                />
               </li>
             ))}
           </ul>

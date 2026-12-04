@@ -3,6 +3,7 @@ import type { User } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { esIdentitatDeConfianca, normalitzaEmail, type Identitat, type Rol } from "./acces";
+import type { Carrec } from "./carrecs";
 import { createAdminClient } from "./supabase/admin";
 import { createClient } from "./supabase/server";
 
@@ -13,6 +14,8 @@ export type UsuariActual = {
   actiu: boolean;
   centre: { id: number; nom: string } | null;
   rols: Rol[];
+  /** Càrrec (determina el Departament); null si encara no en té. */
+  carrec: Carrec | null;
 };
 
 type FilaUsuari = {
@@ -20,6 +23,7 @@ type FilaUsuari = {
   email: string;
   nom: string;
   actiu: boolean;
+  carrec: Carrec | null;
   centres: { id: number; nom: string } | null;
   usuari_rols: { rol: Rol }[];
 };
@@ -39,7 +43,7 @@ export function tenantEsperat(): string | undefined {
 export async function buscaUsuariPerEmail(email: string): Promise<UsuariActual | null> {
   const { data, error } = await createAdminClient()
     .from("usuaris")
-    .select("id, email, nom, actiu, centres(id, nom), usuari_rols(rol)")
+    .select("id, email, nom, actiu, carrec, centres(id, nom), usuari_rols(rol)")
     .eq("email", normalitzaEmail(email))
     .maybeSingle<FilaUsuari>();
   if (error) throw error;
@@ -51,6 +55,7 @@ export async function buscaUsuariPerEmail(email: string): Promise<UsuariActual |
     actiu: data.actiu,
     centre: data.centres,
     rols: data.usuari_rols.map((r) => r.rol),
+    carrec: data.carrec,
   };
 }
 

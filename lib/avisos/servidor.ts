@@ -9,7 +9,10 @@ import {
   correuResumIncidencies,
   type Correu,
 } from "../correu/plantilles";
+import type { Rol } from "../acces";
+import { dataMaximaAssessor, teLimitAssessor, type Carrec } from "../carrecs";
 import { avuiMadrid } from "../dies-laborables";
+import { t } from "../textos";
 import { llistaIncidencies, NOM_TIPUS } from "../incidencies/llista";
 import { descarregaPdf } from "../documents";
 import { extornEsperat } from "../extorns/calcula";
@@ -278,6 +281,22 @@ export async function usuariPotRespondre(avisId: string, usuariId: string, esAdm
   return data.length > 0;
 }
 
+/**
+ * Data màxima de "Es manté fins al" per a qui respon: alta + 7 dies si és Assessor de venda sense rol
+ * de validació ni Administració; null si no té límit (l'RPC ho torna a comprovar).
+ */
+export async function dataMaximaResposta(usuariId: string, dataAlta: string | null): Promise<string | null> {
+  if (!dataAlta) return null;
+  const { data, error } = await createAdminClient()
+    .from("usuaris")
+    .select("carrec, usuari_rols(rol)")
+    .eq("id", usuariId)
+    .maybeSingle<{ carrec: Carrec | null; usuari_rols: { rol: Rol }[] }>();
+  if (error) throw error;
+  if (!data || !teLimitAssessor(data.carrec, data.usuari_rols.map((r) => r.rol))) return null;
+  return dataMaximaAssessor(dataAlta);
+}
+
 export type ResultatResposta = { ok: string } | { error: string };
 
 const M = {
@@ -308,13 +327,19 @@ export async function respon(
   try {
     const { data: a, error } = await admin
       .from("avisos")
-      .select("id, tipus, estat, vehicles_assegurats!inner(id, matricula, prima_total, polissa_path)")
+      .select("id, tipus, estat, vehicles_assegurats!inner(id, matricula, data_alta, prima_total, polissa_path)")
       .eq("id", avisId)
       .single<{
         id: string;
         tipus: TipusAvis;
         estat: string;
-        vehicles_assegurats: { id: string; matricula: string; prima_total: number | null; polissa_path: string | null };
+        vehicles_assegurats: {
+          id: string;
+          matricula: string;
+          data_alta: string | null;
+          prima_total: number | null;
+          polissa_path: string | null;
+        };
       }>();
     if (error) throw error;
     const obert = a.estat === "pendent" || (a.estat === "excepcio" && esAdministracio);
@@ -323,13 +348,22 @@ export async function respon(
 
     if (resposta === "mante" || resposta === "mante_fins") {
       if (resposta === "mante_fins" && !esDataMante(data, avui)) return { error: M.dataFutura };
+      if (resposta === "mante_fins") {
+        const maxim = await dataMaximaResposta(usuariId, v.data_alta);
+        if (maxim && data! > maxim) return { error: t.avisos.limitAssessor(curta(maxim)) };
+      }
       const { error: e2 } = await admin.rpc("resol_avis", {
         p_avis: avisId,
         p_usuari: usuariId,
         p_resposta: resposta,
         p_data: resposta === "mante_fins" ? data : null,
       });
-      if (e2) return { error: e2.message.includes("avis_resolt") ? M.resolt : M.generic };
+      if (e2) {
+        if (e2.message.includes("limit_assessor") && v.data_alta) {
+          return { error: t.avisos.limitAssessor(curta(dataMaximaAssessor(v.data_alta))) };
+        }
+        return { error: e2.message.includes("avis_resolt") ? M.resolt : M.generic };
+      }
       return { ok: resposta === "mante" ? M.okMante : M.okManteFins(curta(data!)) };
     }
 

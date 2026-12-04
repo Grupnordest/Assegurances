@@ -35,6 +35,7 @@ export async function desaUsuari(_prev: EstatFormulari, formData: FormData): Pro
     email: formData.get("email") ?? "",
     centreId: formData.get("centreId") ?? "",
     rols: formData.getAll("rols"),
+    carrec: formData.get("carrec") ?? "",
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? t.usuaris.errors.generic };
   const dades = parsed.data;
@@ -58,6 +59,7 @@ export async function desaUsuari(_prev: EstatFormulari, formData: FormData): Pro
       p_email: dades.email,
       p_centre_id: dades.centreId,
       p_rols: dades.rols,
+      p_carrec: dades.carrec,
     });
     if (error) {
       console.error("Error desant usuari", error);

@@ -1,5 +1,5 @@
 import "server-only";
-import { desDeEstoc, diferencies, uneixLlistes, type VehicleFlota } from "@/lib/flota/comunicacio";
+import { desDeEstoc, diferencies, duplicats, llistaPerProassa, uneixLlistes, type VehicleFlota } from "@/lib/flota/comunicacio";
 import type { createClient } from "@/lib/supabase/server";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -24,12 +24,14 @@ export type Enviament = {
 export type EstatFlota = {
   estoc: { data_estoc: string; num_vehicles: number } | null;
   llistes: Llista[];
-  /** Llista que s'enviaria ara: Estoc vigent ∪ llistes addicionals. */
+  /** Llista que s'enviaria ara: (Estoc vigent ∪ llistes addicionals) − vehicles amb Masnou + matrícula fixa. */
   actual: VehicleFlota[];
   /** Últim enviament confirmat (base de les altes i baixes). */
   ultim: (Enviament & { vehicles: VehicleFlota[] }) | null;
   altes: string[];
   baixes: string[];
+  /** Matrícules repetides entre l'Estoc i les llistes addicionals (s'envien un sol cop). */
+  duplicats: { matricula: string; fonts: string[] }[];
   pendent: Enviament | null;
   historial: Enviament[];
 };
@@ -38,7 +40,7 @@ const COLUMNES = "id, origen, estat, num_vehicles, altes, baixes, nom_fitxer, cr
 
 /** Llegeix tot el que cal per a la pantalla i per enviar. Llança si falla qualsevol consulta. */
 export async function llegeixEstatFlota(supabase: Supabase): Promise<EstatFlota> {
-  const [estocR, vehiclesR, llistesR, ultimR, historialR] = await Promise.all([
+  const [estocR, vehiclesR, llistesR, ultimR, historialR, masnouR] = await Promise.all([
     supabase
       .from("estoc_carregues")
       .select("data_estoc, num_vehicles")
@@ -66,8 +68,15 @@ export async function llegeixEstatFlota(supabase: Supabase): Promise<EstatFlota>
       .order("created_at", { ascending: false })
       .limit(15)
       .returns<Enviament[]>(),
+    // Vehicles ja enviats a Masnou (Tot risc): no van a la flota VO de Proassa.
+    supabase
+      .from("vehicles_assegurats")
+      .select("matricula")
+      .in("estat", ["enviat", "assegurat", "baixa_enviada"])
+      .range(0, 4999)
+      .returns<{ matricula: string }[]>(),
   ]);
-  for (const r of [estocR, vehiclesR, llistesR, ultimR, historialR]) if (r.error) throw r.error;
+  for (const r of [estocR, vehiclesR, llistesR, ultimR, historialR, masnouR]) if (r.error) throw r.error;
   // Si l'API retalla files (max_rows), els vehicles que falten sortirien com a baixes: millor fallar.
   if (estocR.data && vehiclesR.data!.length !== estocR.data.num_vehicles) {
     throw new Error(`Estoc incomplet: ${vehiclesR.data!.length} de ${estocR.data.num_vehicles} vehicles`);
@@ -76,8 +85,15 @@ export async function llegeixEstatFlota(supabase: Supabase): Promise<EstatFlota>
   const llistes = CATEGORIES.map((c) => llistesR.data!.find((l) => l.categoria === c)).filter(
     (l): l is Llista => !!l,
   );
+  const estocFlota = estocR.data ? desDeEstoc(vehiclesR.data!) : [];
+  const repetides = estocR.data
+    ? duplicats([{ nom: "estoc", vehicles: estocFlota }, ...llistes.map((l) => ({ nom: l.categoria, vehicles: l.vehicles }))])
+    : [];
   const actual = estocR.data
-    ? uneixLlistes(desDeEstoc(vehiclesR.data!), ...llistes.map((l) => l.vehicles))
+    ? llistaPerProassa(
+        uneixLlistes(estocFlota, ...llistes.map((l) => l.vehicles)),
+        masnouR.data!.map((v) => v.matricula),
+      )
     : [];
   const ultim = ultimR.data ?? null;
   const { altes, baixes } = ultim
@@ -95,6 +111,7 @@ export async function llegeixEstatFlota(supabase: Supabase): Promise<EstatFlota>
     ultim,
     altes,
     baixes,
+    duplicats: repetides,
     pendent: historial.find((e) => e.estat === "enviant") ?? null,
     historial,
   };
