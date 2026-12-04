@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { destinatarisProassa } from "@/lib/correu/config";
 import { configCorreu, enviaCorreu, ErrorCorreu } from "@/lib/correu/graph";
 import { correuEstocProassa } from "@/lib/correu/plantilles";
+import { calConfirmar, previsualitza, type Previsualitzacio } from "@/lib/correu/previsualitzacio";
 import { generaExcel, llegeixLlistaFlota, type ResultatLlista } from "@/lib/flota/comunicacio";
 import { MIME } from "@/lib/pdf";
 import { createClient } from "@/lib/supabase/server";
@@ -11,7 +12,7 @@ import { t } from "@/lib/textos";
 import { esAdmin, obtenirUsuariActual } from "@/lib/usuari-actual";
 import { CATEGORIES, llegeixEstatFlota, type Categoria } from "./dades";
 
-export type EstatAccio = { error?: string; ok?: string };
+export type EstatAccio = { error?: string; ok?: string; previsualitzacio?: Previsualitzacio };
 
 const e = t.flota.errors;
 const MIDA = 2.5 * 1024 * 1024;
@@ -142,6 +143,16 @@ export async function enviaProassa(_prev: EstatAccio, formData: FormData): Promi
     // Data de l'Estoc en hora de Madrid ("YYYY-MM-DD").
     const data = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(new Date(estat.estoc.data_estoc));
     const nomFitxer = `VO PARA SEGURO ${data}.xlsx`;
+    const correu = correuEstocProassa({
+      data,
+      total: estat.actual.length,
+      altes: estat.altes,
+      baixes: estat.baixes,
+      signatura: config.signatura,
+    });
+    // Res no es reserva ni s'envia fins que l'usuari ha vist aquest correu exacte.
+    const vista = previsualitza(config, correu, dest, [nomFitxer]);
+    if (calConfirmar(formData, vista)) return { previsualitzacio: vista };
     const excel = generaExcel(estat.actual);
     const { data: id, error: errP } = await supabase.rpc("prepara_enviament_flota", {
       p_base: estat.ultim.id,
@@ -161,13 +172,7 @@ export async function enviaProassa(_prev: EstatAccio, formData: FormData): Promi
 
     try {
       await enviaCorreu(
-        correuEstocProassa({
-          data,
-          total: estat.actual.length,
-          altes: estat.altes,
-          baixes: estat.baixes,
-          signatura: config.signatura,
-        }),
+        correu,
         [{ nom: nomFitxer, contingut: excel, tipus: MIME.xlsx }],
         dest,
       );

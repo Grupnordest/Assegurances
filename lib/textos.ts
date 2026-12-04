@@ -2,6 +2,17 @@ import type { MotiuDenegacio, Rol } from "./acces";
 
 /** Tots els textos de la interfície (català). */
 export const t = {
+  correu: {
+    titol: "Revisa el correu abans d'enviar-lo",
+    proves: "Mode de proves: el correu només s'enviarà a l'adreça de proves.",
+    per: "Per a",
+    cc: "CC",
+    assumpte: "Assumpte",
+    adjunts: "Adjunts",
+    envia: "Envia el correu",
+    cancela: "No l'enviïs",
+    cancelat: "No s'ha enviat el correu.",
+  },
   app: {
     titol: "Control d'assegurances",
     descripcio: "Control de vehicles assegurats de Grup Nordest",

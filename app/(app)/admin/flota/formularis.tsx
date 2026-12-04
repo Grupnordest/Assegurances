@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { t } from "@/lib/textos";
+import { useConfirmaCorreu } from "../../dialeg-correu";
 import { buidaLlista, enviaProassa, pujaLlista, registraInicial, resolEnviamentFlota, type EstatAccio } from "./actions";
 
 const boto = "min-h-11 rounded-md px-4 font-medium disabled:opacity-60";
@@ -86,17 +87,14 @@ export function FormulariInicial() {
   );
 }
 
-/** Botó "Envia a Proassa" amb confirmació. */
+/** Botó "Envia a Proassa": abans d'enviar, es mostra el correu per confirmar-lo. */
 export function BotoEnvia({ total, altes, baixes, desactivat }: { total: number; altes: number; baixes: number; desactivat: boolean }) {
   const [estat, accio, pendent] = useActionState<EstatAccio, FormData>(enviaProassa, {});
+  const { formRef, camp, dialeg } = useConfirmaCorreu(estat.previsualitzacio);
   return (
-    <form
-      action={accio}
-      onSubmit={(ev) => {
-        if (!window.confirm(tf.previa.confirma(total, altes, baixes))) ev.preventDefault();
-      }}
-      className="space-y-2"
-    >
+    <form ref={formRef} action={accio} className="space-y-2">
+      {camp}
+      {dialeg}
       <input type="hidden" name="total" value={total} />
       <input type="hidden" name="altes" value={altes} />
       <input type="hidden" name="baixes" value={baixes} />

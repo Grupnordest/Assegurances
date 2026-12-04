@@ -5,7 +5,9 @@ import { revalidatePath } from "next/cache";
 import { enviaAvis } from "@/lib/altes/avisos";
 import { extensio, MIME_ADJUNT, tipusAdjunt } from "@/lib/altes/fitxers";
 import { COBERTURES, FOTOS, MIDA_FITXER, MIDA_TOTAL_ADJUNTS } from "@/lib/altes/regles";
+import { destinataris } from "@/lib/correu/config";
 import { configCorreu, enviaCorreu, ErrorCorreu, type Adjunt } from "@/lib/correu/graph";
+import { calConfirmar, previsualitza, type Previsualitzacio } from "@/lib/correu/previsualitzacio";
 import { avisResolucioAlta, correuAlta } from "@/lib/correu/plantilles";
 import { descarregaPdf, esborraPdf, pujaPdf } from "@/lib/documents";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -13,7 +15,7 @@ import { createClient } from "@/lib/supabase/server";
 import { t } from "@/lib/textos";
 import { esAdmin, obtenirUsuariActual } from "@/lib/usuari-actual";
 
-export type EstatAccio = { error?: string; ok?: string };
+export type EstatAccio = { error?: string; ok?: string; previsualitzacio?: Previsualitzacio };
 
 const e = t.validar.errors;
 const RUTA = "/validar";
@@ -65,6 +67,28 @@ async function avisaSollicitant(id: string, validada: boolean, motiu?: string) {
   }
 }
 
+/** Fitxers que s'adjunten al correu d'alta: fotos, PC i FT, amb el nom que veu la Corredoria. */
+function fitxersAlta(alta: Alta) {
+  return [
+    ...alta.fotos.map((p, i) => ({ p, nom: `${alta.matricula} ${FOTOS[i] ?? i + 1}` })),
+    { p: alta.pc_path, nom: `${alta.matricula} PC` },
+    { p: alta.ft_path, nom: `${alta.matricula} FT` },
+  ].map((f) => ({ p: f.p, nom: `${f.nom}.${extensio(f.p)}` }));
+}
+
+/** El correu d'alta tal com sortirà (per previsualitzar-lo i enviar-lo). */
+function vistaAlta(config: ReturnType<typeof configCorreu>, alta: Alta, cobertura: Alta["cobertura"]) {
+  const correu = correuAlta({
+    matricula: alta.matricula,
+    marcaModel: alta.marca_model,
+    color: alta.color,
+    vin: alta.vin,
+    cobertura,
+    dataAlta: alta.data_alta,
+  });
+  return { correu, vista: previsualitza(config, correu, destinataris(config), fitxersAlta(alta).map((f) => f.nom)) };
+}
+
 async function llegeixAlta(id: string): Promise<Alta> {
   const { data, error } = await createAdminClient()
     .from("vehicles_assegurats")
@@ -91,7 +115,7 @@ export async function validaAlta(_prev: EstatAccio, formData: FormData): Promise
   let reservat = false;
   let alta: Alta;
   try {
-    configCorreu(); // si falta configuració, que no quedi res reservat
+    const config = configCorreu(); // si falta configuració, que no quedi res reservat
     const { error } = await supabase.rpc("prepara_validacio_alta", { p_id: id, p_cobertura: cobertura });
     if (error) {
       console.error("Error preparant la validació", error);
@@ -99,16 +123,23 @@ export async function validaAlta(_prev: EstatAccio, formData: FormData): Promise
     }
     reservat = true;
     alta = await llegeixAlta(id);
+    const { correu, vista } = vistaAlta(config, alta, cobertura as Alta["cobertura"]);
+    // prepara_validacio_alta ja ha comprovat permís i estat. Si l'usuari encara no ha vist aquest
+    // correu exacte, s'allibera la reserva i es mostra (res no surt sense confirmar).
+    if (calConfirmar(formData, vista)) {
+      await rpc(supabase, "descarta_alta", { p_id: id });
+      reservat = false;
+      return { previsualitzacio: vista };
+    }
 
     let adjunts: Adjunt[];
     try {
-      const fitxers = [...alta.fotos.map((p, i) => ({ p, nom: `${alta.matricula} ${FOTOS[i] ?? i + 1}` })),
-        { p: alta.pc_path, nom: `${alta.matricula} PC` }, { p: alta.ft_path, nom: `${alta.matricula} FT` }];
       adjunts = await Promise.all(
-        fitxers.map(async (f) => {
-          const ext = extensio(f.p);
-          return { nom: `${f.nom}.${ext}`, contingut: await descarregaPdf(f.p), tipus: MIME_ADJUNT[ext] };
-        }),
+        fitxersAlta(alta).map(async (f) => ({
+          nom: f.nom,
+          contingut: await descarregaPdf(f.p),
+          tipus: MIME_ADJUNT[extensio(f.p)],
+        })),
       );
     } catch (err) {
       console.error("No s'han pogut descarregar els adjunts de l'alta", id, err);
@@ -122,17 +153,7 @@ export async function validaAlta(_prev: EstatAccio, formData: FormData): Promise
     }
 
     try {
-      await enviaCorreu(
-        correuAlta({
-          matricula: alta.matricula,
-          marcaModel: alta.marca_model,
-          color: alta.color,
-          vin: alta.vin,
-          cobertura: cobertura as Alta["cobertura"],
-          dataAlta: alta.data_alta,
-        }),
-        adjunts,
-      );
+      await enviaCorreu(correu, adjunts);
     } catch (err) {
       console.error("Error enviant el correu d'alta", id, err);
       if (err instanceof ErrorCorreu && err.incert) {

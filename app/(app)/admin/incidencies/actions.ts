@@ -5,6 +5,8 @@ import { z } from "zod";
 import { tancaExcepcio } from "@/lib/avisos/servidor";
 import { configCorreu, enviaCorreu, ErrorCorreu } from "@/lib/correu/graph";
 import { correuReclamacioExtorns } from "@/lib/correu/plantilles";
+import { calConfirmar, previsualitza, type Previsualitzacio } from "@/lib/correu/previsualitzacio";
+import { destinataris } from "@/lib/correu/config";
 import { esPerReclamar } from "@/lib/incidencies/llista";
 import { createClient } from "@/lib/supabase/server";
 import { t } from "@/lib/textos";
@@ -43,10 +45,10 @@ export async function tancaIncidencia(_prev: EstatTancament, formData: FormData)
   return r;
 }
 
-export type EstatExtorn = { ok?: string; error?: string };
+export type EstatExtorn = { ok?: string; error?: string; previsualitzacio?: Previsualitzacio };
 
 /** Reclama a la Corredoria tots els extorns pendents (FR-25). Si el correu no surt, no es marca res. */
-export async function reclamaExtorns(): Promise<EstatExtorn> {
+export async function reclamaExtorns(_prev: EstatExtorn, formData: FormData): Promise<EstatExtorn> {
   const te = t.extorns;
   if (!esAdmin(await obtenirUsuariActual())) return { error: te.errors.permis };
   const supabase = await createClient();
@@ -77,6 +79,30 @@ export async function reclamaExtorns(): Promise<EstatExtorn> {
   const candidates = data.filter((b) => esPerReclamar(b, ara));
   if (candidates.length === 0) return { error: te.capPerReclamar };
 
+  type Fila = (typeof candidates)[number];
+  let config: ReturnType<typeof configCorreu>;
+  try {
+    config = configCorreu();
+  } catch (err) {
+    console.error("Correu sense configurar", err);
+    return { error: te.errors.correu };
+  }
+  const vistaDe = (files: Fila[]) => {
+    const correu = correuReclamacioExtorns({
+      files: files.map((b) => ({
+        matricula: b.vehicles_assegurats.matricula,
+        polissa: b.vehicles_assegurats.polissa,
+        dataBaixa: b.data_baixa,
+        esperat: b.extorn_esperat === null ? null : Number(b.extorn_esperat),
+      })),
+      signatura: config.signatura,
+    });
+    return { correu, vista: previsualitza(config, correu, destinataris(config)) };
+  };
+  // Primer es mostra el correu: res no es reserva fins que l'usuari l'ha confirmat.
+  const previa = vistaDe(candidates).vista;
+  if (calConfirmar(formData, previa)) return { previsualitzacio: previa };
+
   // Reserva amb bloqueig: només es reclamen les que encara són elegibles (un doble clic no duplica el correu).
   const { data: reservades, error: errR } = await supabase.rpc("reserva_reclamacio", { p_baixes: candidates.map((b) => b.id) });
   if (errR) {
@@ -87,19 +113,16 @@ export async function reclamaExtorns(): Promise<EstatExtorn> {
   const baixes = candidates.filter((b) => ids.has(b.id));
   if (baixes.length === 0) return { error: te.capPerReclamar };
 
+  const { correu, vista } = vistaDe(baixes);
+  // Si entre la previsualització i ara n'ha canviat alguna, s'allibera la reserva i es torna a mostrar.
+  if (calConfirmar(formData, vista)) {
+    const { error: errA } = await supabase.rpc("allibera_reclamacio", { p_baixes: [...ids] });
+    if (errA) console.error("Error alliberant la reclamació d'extorns", errA);
+    return { previsualitzacio: vista };
+  }
+
   try {
-    const config = configCorreu();
-    await enviaCorreu(
-      correuReclamacioExtorns({
-        files: baixes.map((b) => ({
-          matricula: b.vehicles_assegurats.matricula,
-          polissa: b.vehicles_assegurats.polissa,
-          dataBaixa: b.data_baixa,
-          esperat: b.extorn_esperat === null ? null : Number(b.extorn_esperat),
-        })),
-        signatura: config.signatura,
-      }),
-    );
+    await enviaCorreu(correu);
   } catch (err) {
     console.error("Error enviant la reclamació d'extorns", err);
     revalidatePath("/", "layout");

@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { COBERTURES } from "@/lib/altes/regles";
 import { t } from "@/lib/textos";
+import { useConfirmaCorreu } from "../dialeg-correu";
 import { afegeixDocuments, rebutjaAlta, resolAlta, validaAlta, type EstatAccio } from "./actions";
 
 const tv = t.validar;
@@ -17,7 +18,6 @@ function Missatge({ estat, pendent }: { estat: EstatAccio; pendent: boolean }) {
 
 export function AccionsAlta({
   id,
-  matricula,
   cobertura,
   documentsComplets,
 }: {
@@ -30,16 +30,14 @@ export function AccionsAlta({
   const [estatR, accioR, pendentR] = useActionState<EstatAccio, FormData>(rebutjaAlta, {});
   const [rebutjant, setRebutjant] = useState(false);
   const ocupat = pendentV || pendentR;
+  // La confirmació és la previsualització del correu d'alta a la Corredoria.
+  const { formRef, camp, dialeg } = useConfirmaCorreu(estatV.previsualitzacio);
 
   return (
     <div className="space-y-3">
-      <form
-        action={accioV}
-        onSubmit={(ev) => {
-          if (!window.confirm(tv.confirmaValida(matricula))) ev.preventDefault();
-        }}
-        className="flex flex-wrap items-center gap-3"
-      >
+      <form ref={formRef} action={accioV} className="flex flex-wrap items-center gap-3">
+        {camp}
+        {dialeg}
         <input type="hidden" name="id" value={id} />
         <select name="cobertura" defaultValue={cobertura} className="rounded-md border bg-white px-3 py-2">
           {COBERTURES.map((c) => (

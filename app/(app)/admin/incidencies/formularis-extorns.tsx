@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { t } from "@/lib/textos";
+import { useConfirmaCorreu } from "../../dialeg-correu";
 import {
   acceptaExtorn,
   creaVehicleDeCartera,
@@ -15,15 +16,13 @@ import {
 export function BotoReclama({ perReclamar }: { perReclamar: number }) {
   const [estat, accio, pendent] = useActionState<EstatExtorn, FormData>(reclamaExtorns, {});
   const te = t.extorns;
+  // La confirmació és la previsualització del correu de reclamació.
+  const { formRef, camp, dialeg } = useConfirmaCorreu(estat.previsualitzacio);
   return (
     <div className="space-y-2">
-      <form
-        action={accio}
-        onSubmit={(e) => {
-          if (!window.confirm(te.confirmaReclama(perReclamar))) e.preventDefault();
-        }}
-        className="flex flex-wrap items-center gap-3"
-      >
+      <form ref={formRef} action={accio} className="flex flex-wrap items-center gap-3">
+        {camp}
+        {dialeg}
         <button
           type="submit"
           disabled={pendent || perReclamar === 0}

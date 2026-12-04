@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { t } from "@/lib/textos";
+import { useConfirmaCorreu } from "../../dialeg-correu";
 import {
   anulaBaixa,
   cancelaBaixaPendent,
@@ -34,6 +35,7 @@ export function FormulariBaixa({
   );
   const [data, setData] = useState(avui);
   const [massaGran, setMassaGran] = useState(false);
+  const { formRef, camp, dialeg } = useConfirmaCorreu(estat.previsualitzacio);
 
   if (!obert) {
     return (
@@ -49,9 +51,12 @@ export function FormulariBaixa({
 
   return (
     <form
+      ref={formRef}
       action={accio}
       className="space-y-3 rounded-md border border-red-200 bg-red-50/40 p-3"
     >
+      {camp}
+      {dialeg}
       <p className="font-medium">{tb.titol}</p>
       <input type="hidden" name="id" value={vehicleId} />
       <label className="block space-y-1">
@@ -111,10 +116,9 @@ export function FormulariBaixa({
   );
 }
 
-/** Anul·lació d'una baixa enviada, amb confirmació. */
+/** Anul·lació d'una baixa enviada: abans d'enviar, es mostra el correu per confirmar-lo. */
 export function BotoAnula({
   vehicleId,
-  matricula,
 }: {
   vehicleId: string;
   matricula: string;
@@ -123,15 +127,17 @@ export function BotoAnula({
     anulaBaixa,
     {},
   );
+  // La confirmació és la previsualització del correu d'anul·lació.
+  const { formRef, camp, dialeg } = useConfirmaCorreu(estat.previsualitzacio);
 
   return (
     <form
+      ref={formRef}
       action={accio}
-      onSubmit={(ev) => {
-        if (!window.confirm(tb.confirmaAnula(matricula))) ev.preventDefault();
-      }}
       className="flex flex-wrap items-center gap-3"
     >
+      {camp}
+      {dialeg}
       <input type="hidden" name="id" value={vehicleId} />
       <button
         type="submit"
@@ -264,12 +270,16 @@ export function FormulariBaixaPendent({
     {},
   );
   const [massaGran, setMassaGran] = useState(false);
+  const { formRef, camp, dialeg } = useConfirmaCorreu(estat.previsualitzacio);
   return (
     <div className="space-y-2">
       <form
+        ref={formRef}
         action={accio}
         className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm"
       >
+        {camp}
+        {dialeg}
         <input type="hidden" name="baixa" value={baixaId} />
         <input type="hidden" name="vehicle" value={vehicleId} />
         <p className="text-amber-900">{tb.pendentPolissa(dataBaixa)}</p>

@@ -2,8 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import type { Previsualitzacio } from "@/lib/correu/previsualitzacio";
 import { matriculaDelNom } from "@/lib/polisses/matricula";
 import { t } from "@/lib/textos";
+import { DialegCorreu } from "../../dialeg-correu";
 import { acabaPujadaPolisses, desaPolissaLot } from "./baixa-actions";
 import { MIDA_PDF } from "./regles";
 
@@ -44,6 +46,10 @@ export default function PujadaPolisses({ vehicles }: { vehicles: VehiclePolissa[
   const [files, setFiles] = useState<Fila[]>([]);
   const [progres, setProgres] = useState<number | null>(null);
   const [sobre, setSobre] = useState(false);
+  // Correu de baixa pendent esperant que l'usuari el confirmi.
+  const [confirmant, setConfirmant] = useState<{ p: Previsualitzacio; resol: (envia: boolean) => void } | null>(null);
+  const demanaConfirmacio = (p: Previsualitzacio) =>
+    new Promise<boolean>((resol) => setConfirmant({ p, resol }));
 
   const perMatricula = new Map(vehicles.map((v) => [v.matricula, v]));
 
@@ -80,7 +86,13 @@ export default function PujadaPolisses({ vehicles }: { vehicles: VehiclePolissa[
       else fd.set("exclou", [...exclou].join(","));
       let resultat: Fila["resultat"];
       try {
-        const r = await desaPolissaLot(fd);
+        let r = await desaPolissaLot(fd);
+        // Si el desat enviarà una baixa a la Corredoria, primer es mostra el correu.
+        while ("previsualitzacio" in r) {
+          if (!(await demanaConfirmacio(r.previsualitzacio))) break;
+          fd.set("empremta", r.previsualitzacio.empremta);
+          r = await desaPolissaLot(fd);
+        }
         if ("ok" in r) {
           const id = perMatricula.get(r.matricula)?.id;
           if (id) exclou.add(id);
@@ -88,7 +100,7 @@ export default function PujadaPolisses({ vehicles }: { vehicles: VehiclePolissa[
         resultat =
           "ok" in r
             ? { ok: true, text: r.baixaEnviada ? tp.desatBaixa(r.matricula) : tp.desat(r.matricula) }
-            : { ok: false, text: r.error };
+            : { ok: false, text: "error" in r ? r.error : `${r.matricula}: ${t.correu.cancelat}` };
       } catch {
         resultat = { ok: false, text: t.vehicles.errors.generic };
       }
@@ -105,6 +117,19 @@ export default function PujadaPolisses({ vehicles }: { vehicles: VehiclePolissa[
 
   return (
     <div className="space-y-3 rounded-md border bg-white p-3">
+      {confirmant && (
+        <DialegCorreu
+          p={confirmant.p}
+          onEnvia={() => {
+            confirmant.resol(true);
+            setConfirmant(null);
+          }}
+          onCancela={() => {
+            confirmant.resol(false);
+            setConfirmant(null);
+          }}
+        />
+      )}
       <p className="font-medium">{tp.titol}</p>
       <p className="text-sm text-gray-700">{tp.ajuda}</p>
       <label
