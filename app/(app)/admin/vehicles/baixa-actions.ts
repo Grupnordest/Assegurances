@@ -122,27 +122,28 @@ export async function donaDeBaixa(_prev: EstatAccio, formData: FormData): Promis
     // Adjunt: la pòlissa AXA del vehicle. Si se'n puja una al formulari, es desa al vehicle (substitueix l'anterior).
     const pdfNou = await pdfDelFormulari(formData.get("polissa"));
     if (typeof pdfNou === "string") return { error: pdfNou };
-    if (pdfNou === null && !vehicle.polissa_path) return { error: e.polissa };
+    // Sense pòlissa (Masnou encara no l'ha enviada): la baixa surt igualment, sense adjunt.
+    const ambPolissa = pdfNou !== null || !!vehicle.polissa_path;
 
     const config = configCorreu();
-    const correu = correuBaixa({ matricula: vehicle.matricula, dataBaixa, signatura: config.signatura });
+    const correu = correuBaixa({ matricula: vehicle.matricula, dataBaixa, signatura: config.signatura, ambPolissa });
     const nomAdjunt = `POL. ${vehicle.matricula}.pdf`;
     // Res no es desa ni s'envia fins que l'usuari ha vist aquest correu exacte.
-    const vista = previsualitza(config, correu, destinataris(config), [nomAdjunt]);
+    const vista = previsualitza(config, correu, destinataris(config), ambPolissa ? [nomAdjunt] : []);
     if (calConfirmar(formData, vista)) return { previsualitzacio: vista };
 
-    let polissaPath = vehicle.polissa_path!;
-    let contingut: Uint8Array;
+    let polissaPath: string | null = vehicle.polissa_path;
+    let contingut: Uint8Array | null = null;
     if (pdfNou) {
       polissaPath = `polisses/${id}.pdf`;
       await pujaPdf(polissaPath, pdfNou);
       const { error: errPol } = await supabase.rpc("desa_polissa", { p_vehicle: id, p_path: polissaPath });
       if (errPol) throw errPol;
       contingut = pdfNou;
-    } else {
+    } else if (polissaPath) {
       contingut = await descarregaPdf(polissaPath);
     }
-    const adjunt: Adjunt = { nom: nomAdjunt, contingut, tipus: "application/pdf" };
+    const adjunts: Adjunt[] = contingut ? [{ nom: nomAdjunt, contingut, tipus: "application/pdf" }] : [];
 
     const { data: reserva, error: errP } = await supabase.rpc("prepara_baixa", {
       p_vehicle: id,
@@ -158,11 +159,13 @@ export async function donaDeBaixa(_prev: EstatAccio, formData: FormData): Promis
 
     // El document adjunt queda lligat a la baixa abans d'enviar: si l'enviament queda incert, "Sí, ha sortit" el conserva.
     const justificantPath = polissaPath;
-    const { error: errJ } = await supabase.rpc("desa_justificant", { p_baixa: baixaId, p_justificant: justificantPath });
-    if (errJ) throw errJ;
+    if (justificantPath) {
+      const { error: errJ } = await supabase.rpc("desa_justificant", { p_baixa: baixaId, p_justificant: justificantPath });
+      if (errJ) throw errJ;
+    }
 
     try {
-      await enviaCorreu(correu, [adjunt]);
+      await enviaCorreu(correu, adjunts);
     } catch (err) {
       console.error("Error enviant el correu de baixa", baixaId, err);
       if (err instanceof ErrorCorreu && err.incert) {
@@ -325,19 +328,19 @@ export async function marcaAssegurat(_prev: EstatAccio, formData: FormData): Pro
   if (!esAdmin(await obtenirUsuariActual())) return { error: e.permis };
   const id = String(formData.get("id") ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: e.noTrobat };
+  // La pòlissa és opcional: Masnou de vegades confirma l'alta i envia el PDF dies després.
   const pdf = await pdfDelFormulari(formData.get("polissa"));
-  if (pdf === null) return { error: e.polissa };
   if (typeof pdf === "string") return { error: pdf };
 
   // Camí únic: una segona pujada (dues pestanyes) no pot trepitjar ni esborrar la pòlissa ja desada.
-  const path = `polisses/${id}-${crypto.randomUUID()}.pdf`;
+  const path = pdf ? `polisses/${id}-${crypto.randomUUID()}.pdf` : null;
   try {
-    await pujaPdf(path, pdf);
+    if (pdf && path) await pujaPdf(path, pdf);
     const supabase = await createClient();
     const { error } = await supabase.rpc("marca_assegurat", { p_id: id, p_polissa: path });
     if (error) {
       console.error("Error marcant assegurat", error);
-      await esborraPdf(path);
+      if (path) await esborraPdf(path);
       return { error: error.message?.includes("estat_alta") ? t.vehicles.assegurat.error : missatgeErrorVehicles(error) };
     }
   } catch (err) {
@@ -345,7 +348,7 @@ export async function marcaAssegurat(_prev: EstatAccio, formData: FormData): Pro
     return { error: e.generic };
   }
   revalidatePath("/admin/vehicles");
-  return { ok: t.vehicles.assegurat.ok };
+  return { ok: pdf ? t.vehicles.assegurat.ok : t.vehicles.assegurat.okSensePolissa };
 }
 
 /** Previsualització del correu d'una baixa pendent: la BD porta una data ja passada a avui. */

@@ -80,6 +80,9 @@ export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda
         <span className="text-sm text-gray-700">{v.marca_model ?? "—"}</span>
         <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-700">{tv.estats[v.estat]}</span>
         {v.pendent && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{tv.pendents}</span>}
+        {!tePolissa && (v.estat === "assegurat" || v.estat === "baixa_enviada") && (
+          <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{tv.polissaPendent}</span>
+        )}
         {perQue && v.motiu && <span className="text-xs text-amber-900">{perQue}</span>}
       </div>
       <p className="text-sm text-gray-600">

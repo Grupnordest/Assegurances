@@ -80,7 +80,6 @@ export function FormulariBaixa({
         <input
           type="file"
           name="polissa"
-          required={!tePolissa}
           accept="application/pdf,.pdf"
           onChange={(ev) =>
             setMassaGran((ev.target.files?.[0]?.size ?? 0) > MIDA_PDF)
@@ -223,7 +222,6 @@ export function FormulariAssegurat({ vehicleId }: { vehicleId: string }) {
         <input
           type="file"
           name="polissa"
-          required
           accept="application/pdf,.pdf"
           onChange={(ev) =>
             setMassaGran((ev.target.files?.[0]?.size ?? 0) > MIDA_PDF)

@@ -21,6 +21,11 @@ describe("correuBaixa", () => {
       "Bones,\n\nSol·licitem la baixa de la matrícula 0246NSZ amb data 25/11/2026.\nAdjunto pòlissa AXA.\n\nSalutacions\nNuri",
     );
   });
+
+  it("sense pòlissa no diu que l'adjunta", () => {
+    const c = correuBaixa({ matricula: "0246NSZ", dataBaixa: "2026-11-25", signatura: "Nuri", ambPolissa: false });
+    expect(c.cos).toBe("Bones,\n\nSol·licitem la baixa de la matrícula 0246NSZ amb data 25/11/2026.\n\nSalutacions\nNuri");
+  });
 });
 
 describe("correuAnullacio", () => {

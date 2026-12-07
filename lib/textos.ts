@@ -208,7 +208,9 @@ export const t = {
     comptador: (fets: number, total: number) => `${fets} de ${total} classificats`,
     pendents: "Pendents",
     tots: "Tots",
+    polissaPendent: "Pòlissa pendent",
     capPendent: "No hi ha cap vehicle pendent de classificar.",
+    capPolissaPendent: "Tots els vehicles assegurats tenen la pòlissa desada.",
     motius: { vs: "VS", prova: "Prova", client: "Client", demo: "DEMO", familia: "Família", personal: "Personal empresa" },
     estats: {
       sollicitat: "Sol·licitat",
@@ -265,7 +267,8 @@ export const t = {
       titol: "Baixa del vehicle",
       data: "Data de baixa",
       ambPolissa: "S'hi adjuntarà la pòlissa AXA del vehicle. Si en vols posar una de nova, tria-la aquí:",
-      sensePolissa: "Adjunta la pòlissa AXA del vehicle (PDF). Quedarà desada al vehicle per a la propera vegada.",
+      sensePolissa:
+        "El vehicle no té la pòlissa AXA. Si la tens, adjunta-la (PDF); si no, la baixa s'enviarà sense adjunt.",
       polissa: "Pòlissa AXA del vehicle (PDF)",
       envia: "Envia la baixa a la corredoria",
       enviant: "Enviant…",
@@ -313,8 +316,10 @@ export const t = {
     },
     assegurat: {
       boto: "Marcar com a assegurat",
-      ajuda: "Puja el PDF de la pòlissa que ha enviat la corredoria. Quedarà desat al vehicle.",
+      ajuda:
+        "Puja el PDF de la pòlissa que ha enviat la corredoria. Si encara no l'ha enviada, marca'l igualment i puja-la després a «Pujada de pòlisses».",
       ok: "Vehicle assegurat.",
+      okSensePolissa: "Vehicle assegurat. Queda amb la pòlissa pendent.",
       error: "Només es pot marcar com a assegurat un vehicle Enviat a la corredoria.",
     },
     errors: {

@@ -42,6 +42,7 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
 
   const { veure } = await searchParams;
   const tots = veure === "tots";
+  const senseP = veure === "polisses";
   const supabase = await createClient();
 
   const [{ data: vehicles, error }, { data: carrega, error: errCarrega }] = await Promise.all([
@@ -144,7 +145,9 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
   );
 
   const pendents = vehicles.filter((v) => v.pendent).length;
-  const mostrats = tots ? vehicles : vehicles.filter((v) => v.pendent);
+  // Assegurats sense el PDF de la pòlissa (Masnou l'enviarà més tard).
+  const sensePolissa = vehicles.filter((v) => (v.estat === "assegurat" || v.estat === "baixa_enviada") && !tePolissa.has(v.id));
+  const mostrats = tots ? vehicles : senseP ? sensePolissa : vehicles.filter((v) => v.pendent);
   const pestanya = (actiu: boolean) =>
     `inline-flex min-h-11 items-center rounded-md px-4 text-sm ${actiu ? "bg-gray-900 text-white" : "border bg-white"}`;
 
@@ -172,16 +175,19 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
       />
 
       <nav className="flex flex-wrap gap-2">
-        <Link href="/admin/vehicles" className={pestanya(!tots)}>
+        <Link href="/admin/vehicles" className={pestanya(!tots && !senseP)}>
           {tv.pendents} ({pendents})
         </Link>
         <Link href="/admin/vehicles?veure=tots" className={pestanya(tots)}>
           {tv.tots} ({vehicles.length})
         </Link>
+        <Link href="/admin/vehicles?veure=polisses" className={pestanya(senseP)}>
+          {tv.polissaPendent} ({sensePolissa.length})
+        </Link>
       </nav>
 
       {mostrats.length === 0 ? (
-        <p className="text-gray-600">{tv.capPendent}</p>
+        <p className="text-gray-600">{senseP ? tv.capPolissaPendent : tv.capPendent}</p>
       ) : (
         <ul className="divide-y rounded-md border bg-white">
           {mostrats.map((v) => (

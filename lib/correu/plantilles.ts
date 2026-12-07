@@ -8,14 +8,14 @@ export function dataCurta(data: string): string {
 }
 
 /** S'adjunta sempre la pòlissa AXA del vehicle (Certificat de pòlissa). */
-export function correuBaixa(p: { matricula: string; dataBaixa: string; signatura: string }): Correu {
+export function correuBaixa(p: { matricula: string; dataBaixa: string; signatura: string; ambPolissa?: boolean }): Correu {
   return {
     assumpte: `Baixa flota tot risc – ${p.matricula}`,
     cos: [
       "Bones,",
       "",
       `Sol·licitem la baixa de la matrícula ${p.matricula} amb data ${dataCurta(p.dataBaixa)}.`,
-      "Adjunto pòlissa AXA.",
+      ...(p.ambPolissa === false ? [] : ["Adjunto pòlissa AXA."]),
       "",
       "Salutacions",
       p.signatura,
