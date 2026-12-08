@@ -33,6 +33,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               {t.menu.validar}
             </Link>
           )}
+          <Link href="/comptabilitat" className={enllac}>
+            {esAdmin(usuari) ? t.menu.comptabilitat : t.menu.mevaDespesa}
+          </Link>
           {esAdmin(usuari) && (
             <>
               <Link href="/admin/incidencies" className={enllac}>
