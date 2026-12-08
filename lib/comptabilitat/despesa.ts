@@ -11,6 +11,8 @@ export type VehicleDespesa = {
   /** Data de baixa (el dia de baixa ja no compta); null si continua assegurat. */
   data_fi: string | null;
   prima_total: number | string | null;
+  centre_id?: number | null;
+  centre_nom?: string | null;
 };
 
 export type Periode = { tipus: "mes" | "any"; valor: string; inici: string; fi: string };

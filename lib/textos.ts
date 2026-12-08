@@ -438,7 +438,10 @@ export const t = {
     senseVehicles: "No tens vehicles amb despesa en aquest període.",
     senseVehiclesAdmin: "No hi ha vehicles amb despesa en aquest període.",
     senseImport: "—",
-    columnes: { matricula: "Matrícula", vehicle: "Vehicle", departament: "Departament", responsable: "Responsable", alta: "Alta", baixa: "Baixa", dies: "Dies", import: "Despesa" },
+    centre: "Centre",
+    totsCentres: "Tots els centres",
+    senseCentre: "Sense centre",
+    columnes: { centre: "Centre", matricula: "Matrícula", vehicle: "Vehicle", departament: "Departament", responsable: "Responsable", alta: "Alta", baixa: "Baixa", dies: "Dies", import: "Despesa" },
   },
   departaments: {
     vn: "VN",
