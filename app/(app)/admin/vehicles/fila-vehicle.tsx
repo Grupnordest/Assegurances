@@ -29,6 +29,8 @@ type Props = {
   usuaris: { id: string; nom: string }[];
   centres: { id: number; nom: string }[];
   capPostvenda: string | null;
+  /** Responsable efectiu de les Demo. */
+  capVendesVn: string | null;
   avui: string;
   /** Baixa en curs del vehicle, si n'hi ha. `recent` = canvi de fa menys de 2 minuts. */
   baixa: {
@@ -50,7 +52,7 @@ const eur = new Intl.NumberFormat("ca-ES", { style: "currency", currency: "EUR" 
 const dataHoraCurta = new Intl.DateTimeFormat("ca-ES", { dateStyle: "short", timeZone: "Europe/Madrid" });
 const data = (s: string | null) => (s ? s.split("-").reverse().join("/") : "—");
 
-export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda, avui, baixa, tePolissa }: Props) {
+export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda, capVendesVn, avui, baixa, tePolissa }: Props) {
   const [estat, accio, pendent] = useActionState<EstatClassificacio, FormData>(classificaVehicle, {});
   const tv = t.vehicles;
   // Camps controlats: React 19 buida els formularis no controlats després de cada acció,
@@ -71,7 +73,9 @@ export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda
       ? tv.perQuePendent.motiu
       : v.motiu === "vs"
         ? tv.perQuePendent.cap
-        : tv.perQuePendent.responsable;
+        : v.motiu === "demo"
+          ? tv.perQuePendent.capVendesVn
+          : tv.perQuePendent.responsable;
 
   return (
     <li className="space-y-3 p-4">
@@ -145,6 +149,12 @@ export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda
           <span className="block text-sm text-gray-600">{tv.camps.responsable}</span>
           {motiu === "vs" ? (
             <input disabled value={tv.capPostvenda(capPostvenda)} className={`${camp} bg-gray-100`} />
+          ) : motiu === "demo" ? (
+            <>
+              <input disabled value={tv.capVendesVn(capVendesVn)} className={`${camp} bg-gray-100`} />
+              {/* La vista no el fa servir per a les Demo; es conserva el desat. */}
+              <input type="hidden" name="responsable" value={responsable} />
+            </>
           ) : (
             <select
               name="responsable"

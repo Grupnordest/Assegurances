@@ -6,14 +6,15 @@ export const CARRECS = [
   "assessor_venda_vo",
   "assessor_taller",
   "cap_taller",
-  "cap_vendes",
+  "cap_vendes_vn",
+  "cap_vendes_vo",
   "administracio",
   "direccio",
   "altres",
 ] as const;
 export type Carrec = (typeof CARRECS)[number];
 
-export const DEPARTAMENTS = ["vn", "vo", "postvenda", "backoffice"] as const;
+export const DEPARTAMENTS = ["vn", "vo", "postvenda", "backoffice", "comuns"] as const;
 export type Departament = (typeof DEPARTAMENTS)[number];
 
 const DEPARTAMENT: Record<Carrec, Departament> = {
@@ -21,7 +22,8 @@ const DEPARTAMENT: Record<Carrec, Departament> = {
   assessor_venda_vo: "vo",
   assessor_taller: "postvenda",
   cap_taller: "postvenda",
-  cap_vendes: "vn",
+  cap_vendes_vn: "vn",
+  cap_vendes_vo: "vo",
   administracio: "backoffice",
   direccio: "backoffice",
   altres: "backoffice",

@@ -15,18 +15,19 @@ describe("càrrecs", () => {
     expect(departamentDe("assessor_venda_vo")).toBe("vo");
     expect(departamentDe("assessor_taller")).toBe("postvenda");
     expect(departamentDe("cap_taller")).toBe("postvenda");
-    expect(departamentDe("cap_vendes")).toBe("vn");
+    expect(departamentDe("cap_vendes_vn")).toBe("vn");
+    expect(departamentDe("cap_vendes_vo")).toBe("vo");
     expect(departamentDe("administracio")).toBe("backoffice");
     expect(departamentDe("direccio")).toBe("backoffice");
     expect(departamentDe("altres")).toBe("backoffice");
     expect(departamentDe(null)).toBeNull();
-    expect(CARRECS).toHaveLength(8);
+    expect(CARRECS).toHaveLength(9);
   });
 
   it("només VN i VO són Assessors de venda", () => {
     expect(esAssessorVenda("assessor_venda_vn")).toBe(true);
     expect(esAssessorVenda("assessor_venda_vo")).toBe(true);
-    expect(esAssessorVenda("cap_vendes")).toBe(false);
+    expect(esAssessorVenda("cap_vendes_vn")).toBe(false);
     expect(esAssessorVenda(null)).toBe(false);
     expect(esCarrec("altres")).toBe(true);
     expect(esCarrec("x")).toBe(false);

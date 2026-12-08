@@ -81,6 +81,7 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
     { data: ambPolissa, error: errPol },
     { data: baixes, error: errB },
     { data: tancats, error: errT },
+    { data: capVendesVn, error: errCvn },
   ] = await Promise.all([
       supabase.from("usuaris").select("id, nom").eq("actiu", true).order("nom").returns<{ id: string; nom: string }[]>(),
       supabase.from("centres").select("id, nom").order("id").returns<{ id: number; nom: string }[]>(),
@@ -118,8 +119,18 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
             vehicles_assegurats: { matricula: string; estat: string };
           }[]
         >(),
+      // Responsable efectiu de les Demo (vista vehicles_llista).
+      supabase
+        .from("usuaris")
+        .select("nom")
+        .eq("actiu", true)
+        .eq("carrec", "cap_vendes_vn")
+        .order("nom")
+        .limit(1)
+        .maybeSingle<{ nom: string }>(),
     ]);
   if (errU) throw errU;
+  if (errCvn) throw errCvn;
   if (errC) throw errC;
   if (errCap) throw errCap;
   if (errPol) throw errPol;
@@ -197,6 +208,7 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
               usuaris={usuaris}
               centres={centres}
               capPostvenda={cap?.nom ?? null}
+              capVendesVn={capVendesVn?.nom ?? null}
               avui={avui}
               baixa={baixaDe.get(v.id) ?? null}
               tePolissa={tePolissa.has(v.id)}

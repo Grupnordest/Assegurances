@@ -238,11 +238,13 @@ export const t = {
     senseResponsable: "— Sense responsable —",
     senseCentre: "—",
     capPostvenda: (nom: string | null) => (nom ? `${nom} (Cap de postvenda)` : "Sense Cap de postvenda"),
+    capVendesVn: (nom: string | null) => (nom ? `${nom} (Cap de vendes VN)` : "Sense Cap de vendes VN"),
     desa: "Desa",
     desat: "Desat",
     perQuePendent: {
       motiu: "Falta triar el Motiu.",
       cap: "És VS i no hi ha cap Cap de postvenda: crea'l a Usuaris.",
+      capVendesVn: "És Demo i no hi ha cap usuari actiu amb el càrrec Cap de vendes VN: posa'l a Usuaris.",
       responsable: "Falta el Responsable (ha d'estar actiu a Usuaris).",
     },
     carrega: {
@@ -415,7 +417,8 @@ export const t = {
     assessor_venda_vo: "Assessor de venda VO",
     assessor_taller: "Assessor de taller (recepció)",
     cap_taller: "Cap de taller",
-    cap_vendes: "Cap de vendes",
+    cap_vendes_vn: "Cap de vendes VN",
+    cap_vendes_vo: "Cap de vendes VO",
     administracio: "Administració",
     direccio: "Direcció",
     altres: "Altres",
@@ -442,6 +445,7 @@ export const t = {
     vo: "VO",
     postvenda: "Postvenda",
     backoffice: "Backoffice",
+    comuns: "Comuns",
   } satisfies Record<Departament, string>,
   avisos: {
     limitAssessor: (max: string) => `Com a Assessor de venda, com a molt el pots mantenir fins al ${max}.`,
