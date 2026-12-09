@@ -441,7 +441,7 @@ export const t = {
     centre: "Centre",
     totsCentres: "Tots els centres",
     senseCentre: "Sense centre",
-    columnes: { centre: "Centre", matricula: "Matrícula", vehicle: "Vehicle", departament: "Departament", responsable: "Responsable", alta: "Alta", baixa: "Baixa", dies: "Dies", import: "Despesa" },
+    columnes: { centre: "Centre", matricula: "Matrícula", vehicle: "Vehicle", departament: "Departament", us: "Ús", responsable: "Responsable", alta: "Alta", baixa: "Baixa", dies: "Dies", import: "Despesa" },
   },
   departaments: {
     vn: "VN",

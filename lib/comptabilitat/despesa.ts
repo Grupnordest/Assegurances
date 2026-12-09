@@ -13,6 +13,7 @@ export type VehicleDespesa = {
   prima_total: number | string | null;
   centre_id?: number | null;
   centre_nom?: string | null;
+  motiu?: "vs" | "prova" | "client" | "demo" | "familia" | "personal" | null;
 };
 
 export type Periode = { tipus: "mes" | "any"; valor: string; inici: string; fi: string };

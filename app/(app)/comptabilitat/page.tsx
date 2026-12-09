@@ -125,6 +125,7 @@ export default async function ComptabilitatPage({ searchParams }: { searchParams
                 <th className="px-2 py-1">{c.matricula}</th>
                 <th className="px-2 py-1">{c.vehicle}</th>
                 {admin && <th className="px-2 py-1">{c.departament}</th>}
+                <th className="px-2 py-1">{c.us}</th>
                 <th className="px-2 py-1">{c.responsable}</th>
                 <th className="px-2 py-1">{c.alta}</th>
                 <th className="px-2 py-1">{c.baixa}</th>
@@ -139,6 +140,7 @@ export default async function ComptabilitatPage({ searchParams }: { searchParams
                   <td className="px-2 py-1 font-medium">{v.matricula}</td>
                   <td className="px-2 py-1">{v.marca_model}</td>
                   {admin && <td className="px-2 py-1">{nomFila((v.departament as Departament | null) ?? "sense")}</td>}
+                  <td className="px-2 py-1">{v.motiu ? t.vehicles.motius[v.motiu] : tc.senseImport}</td>
                   <td className="px-2 py-1">{v.responsable_nom}</td>
                   <td className="px-2 py-1">{data(v.data_alta)}</td>
                   <td className="px-2 py-1">{data(v.data_fi)}</td>
@@ -150,7 +152,7 @@ export default async function ComptabilitatPage({ searchParams }: { searchParams
             {!admin && (
               <tfoot>
                 <tr className="border-t font-semibold">
-                  <td className="px-2 py-1" colSpan={7}>{tc.total}</td>
+                  <td className="px-2 py-1" colSpan={8}>{tc.total}</td>
                   <td className="px-2 py-1 text-right">{eur.format(r.total)}</td>
                 </tr>
               </tfoot>
