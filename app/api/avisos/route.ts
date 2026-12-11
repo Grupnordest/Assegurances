@@ -1,5 +1,5 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { cronAutoritzat } from "@/lib/cron";
 import { enviaResumIncidencies, revisaAvisos } from "@/lib/avisos/servidor";
 
 // La revisió envia diversos correus (pla Pro de Vercel: fins a 300 s).
@@ -12,12 +12,7 @@ export const dynamic = "force-dynamic";
 
 /** Revisió diària dels Avisos. La crida la tasca programada de Vercel amb `Authorization: Bearer CRON_SECRET`. */
 export async function GET(request: NextRequest) {
-  const secret = process.env.CRON_SECRET;
-  const rebut = request.headers.get("authorization") ?? "";
-  const esperat = `Bearer ${secret}`;
-  if (!secret || rebut.length !== esperat.length || !timingSafeEqual(Buffer.from(rebut), Buffer.from(esperat))) {
-    return NextResponse.json({ error: "no autoritzat" }, { status: 401 });
-  }
+  if (!cronAutoritzat(request)) return NextResponse.json({ error: "no autoritzat" }, { status: 401 });
   // Vercel programa en UTC: hi ha dues tasques (6:00 i 7:00 UTC) i només s'executa la que cau a les 8 de Madrid.
   if (request.nextUrl.searchParams.get("forca") !== "1" && horaMadrid() !== 8) {
     return NextResponse.json({ omesa: true, motiu: "no són les 8 a Madrid" });

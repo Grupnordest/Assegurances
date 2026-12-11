@@ -26,7 +26,7 @@ export function configCorreu(): ConfigCorreu {
   return r.config;
 }
 
-async function token(c: ConfigCorreu): Promise<string> {
+export async function token(c: ConfigCorreu): Promise<string> {
   const res = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(c.tenant)}/oauth2/v2.0/token`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },

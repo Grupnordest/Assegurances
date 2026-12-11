@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { destinataris, destinatarisAvis, destinatarisProassa, llegeixConfigCorreu } from "./config";
+import { destinataris, destinatarisAvis, destinatarisProassa, esRemitentProassa, llegeixConfigCorreu } from "./config";
 import {
   avisResolucioAlta,
   correuAlta,
@@ -242,5 +242,27 @@ describe("correuReclamacioExtorns", () => {
         "Nuri",
       ].join("\n"),
     );
+  });
+});
+
+describe("esRemitentProassa", () => {
+  const llista = ["@proassa.es", "flota@altre.com"];
+  it("accepta el domini i l'adreça exacta, sense distingir majúscules", () => {
+    expect(esRemitentProassa("Maria@Proassa.es", llista)).toBe(true);
+    expect(esRemitentProassa("flota@altre.com", llista)).toBe(true);
+  });
+  it("rebutja altres remitents i subdominis falsos", () => {
+    expect(esRemitentProassa("x@noproassa.es.evil.com", llista)).toBe(false);
+    expect(esRemitentProassa("altra@altre.com", llista)).toBe(false);
+    expect(esRemitentProassa("", llista)).toBe(false);
+    expect(esRemitentProassa("x@proassa.es", [])).toBe(false);
+  });
+  it("llegeix CORREU_PROASSA_ENTRADA en minúscules", () => {
+    const r = llegeixConfigCorreu({
+      AZURE_TENANT_ID: "t", MS_GRAPH_CLIENT_ID: "c", MS_GRAPH_CLIENT_SECRET: "s",
+      CORREU_REMITENT: "r@x.com", CORREU_GESTOR_PRINCIPAL: "g@x.com",
+      CORREU_PROASSA_ENTRADA: "@Proassa.es; a@B.com",
+    });
+    expect(r.ok && r.config.proassaEntrada).toEqual(["@proassa.es", "a@b.com"]);
   });
 });

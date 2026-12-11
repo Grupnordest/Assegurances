@@ -269,6 +269,8 @@ export const t = {
         enviades + fallides === 0
           ? "Cap baixa esperant Flota AXA hi surt."
           : `Baixes enviades a la corredoria: ${enviades}.${fallides ? ` Han fallat o no se sap si han sortit: ${fallides} (mira la fila del vehicle).` : ""}`,
+      duplicada: "Aquesta relació ja estava carregada.",
+      bustia: (quan: string) => `Carregada automàticament des de la bústia el ${quan}.`,
       errorBaixes: "La relació s'ha desat, però no s'han pogut enviar les baixes que l'esperaven. Envia-les des de la fila del vehicle.",
     },
     baixa: {

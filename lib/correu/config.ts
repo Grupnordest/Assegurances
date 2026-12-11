@@ -13,6 +13,8 @@ export type ConfigCorreu = {
   proves: string | null;
   /** Proassa (Pòlissa Flota VO): destinataris de l'enviament d'estoc. */
   proassa: string[];
+  /** Remitents (adreces o dominis "@proassa.es") de qui s'accepta la Relació de Flota VO a la bústia. */
+  proassaEntrada: string[];
 };
 
 export type Destinataris = { to: string[]; cc: string[] };
@@ -51,6 +53,7 @@ export function llegeixConfigCorreu(e: Entorn): { ok: true; config: ConfigCorreu
       signatura: valor(e, "CORREU_SIGNATURA") ?? "Administració",
       proves: valor(e, "CORREU_PROVES"),
       proassa: llista(e, "CORREU_PROASSA"),
+      proassaEntrada: llista(e, "CORREU_PROASSA_ENTRADA").map((x) => x.toLowerCase()),
     },
   };
 }
@@ -76,4 +79,15 @@ export function destinatarisAvis(c: ConfigCorreu, adreces: string[]): Destinatar
   if (c.proves) return { to: [c.proves], cc: [] };
   const to = [...new Set(adreces.map((x) => x.trim().toLowerCase()).filter(Boolean))];
   return to.length ? { to, cc: [] } : null;
+}
+
+/** El remitent és de Proassa: coincideix amb una adreça de la llista o acaba amb un domini "@domini" de la llista. */
+export function esRemitentProassa(adreca: string | null | undefined, llista: string[]): boolean {
+  const a = (adreca ?? "").trim().toLowerCase();
+  if (!a || !a.includes("@")) return false;
+  return llista.some((x) => {
+    const v = x.trim().toLowerCase();
+    if (!v) return false;
+    return v.startsWith("@") ? a.endsWith(v) : a === v;
+  });
 }

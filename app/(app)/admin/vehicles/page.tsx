@@ -12,6 +12,10 @@ import type { FilaDescartada } from "@/lib/flota/llegeix-llistat";
 import { textDescartades } from "./regles";
 import { avuiMadrid } from "@/lib/dies-laborables";
 
+/** "dd/mm hh:mm" a Madrid. */
+const quanMadrid = (iso: string) =>
+  new Intl.DateTimeFormat("ca-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" }).format(new Date(iso));
+
 type Fila = VehicleFila & { responsable_nom: string | null };
 type Carrega = {
   num_vehicles: number;
@@ -135,8 +139,8 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
       // Relació de Flota VO vigent: si ja conté la matrícula d'una baixa que espera, es pot enviar a mà.
       supabase
         .from("relacio_flota_vigent")
-        .select("data_relacio, matricules")
-        .maybeSingle<{ data_relacio: string; matricules: string[] }>(),
+        .select("data_relacio, matricules, origen, created_at")
+        .maybeSingle<{ data_relacio: string; matricules: string[]; origen: "manual" | "bustia"; created_at: string }>(),
     ]);
   if (errU) throw errU;
   if (errCvn) throw errCvn;
@@ -204,7 +208,16 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
       />
 
       <FormulariRelacio
-        vigent={relacio ? tv.relacio.vigent(relacio.data_relacio.split("-").reverse().join("/"), relacio.matricules.length) : null}
+        vigent={
+          relacio
+            ? [
+                tv.relacio.vigent(relacio.data_relacio.split("-").reverse().join("/"), relacio.matricules.length),
+                relacio.origen === "bustia" ? tv.relacio.bustia(quanMadrid(relacio.created_at)) : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : null
+        }
       />
 
       <nav className="flex flex-wrap gap-2">

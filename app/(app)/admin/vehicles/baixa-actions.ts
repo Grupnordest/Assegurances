@@ -10,9 +10,10 @@ import { correuAltaFlotaAxa, correuAnullacio, correuBaixa, dataCurta } from "@/l
 import { avuiMadrid } from "@/lib/dies-laborables";
 import { descarregaPdf, esborraPdf, pujaPdf } from "@/lib/documents";
 import { extornEsperat } from "@/lib/extorns/calcula";
-import { extreuTextPdf, llegeixRelacioExcel, llegeixRelacioPdf } from "@/lib/flota/llegeix-relacio";
+import { extreuTextPdf } from "@/lib/flota/llegeix-relacio";
+import { registraRelacioDesDeBytes } from "@/lib/flota/registra-relacio";
 import { matriculesDelText } from "@/lib/polisses/matricula";
-import { esPdf, MIME, tipusDocument } from "@/lib/pdf";
+import { esPdf, tipusDocument } from "@/lib/pdf";
 import { createClient } from "@/lib/supabase/server";
 import { t } from "@/lib/textos";
 import { esAdmin, obtenirUsuariActual } from "@/lib/usuari-actual";
@@ -60,36 +61,22 @@ export async function carregaRelacio(_prev: EstatAccio, formData: FormData): Pro
   const tipus = tipusDocument(bytes);
   if (!tipus) return { error: e.relacioTipus };
 
-  const lectura = tipus === "pdf" ? await llegeixRelacioPdf(bytes) : llegeixRelacioExcel(bytes, fitxer.name);
-  if (!lectura.ok) return { error: missatgeErrorRelacio(lectura.error) };
-
-  const path = `relacions/${crypto.randomUUID()}.${tipus}`;
-  try {
-    await pujaPdf(path, bytes, MIME[tipus]);
-  } catch (err) {
-    console.error("Error pujant la relació", err);
-    return { error: e.document };
-  }
   const supabase = await createClient();
-  let relacioId: string;
-  try {
-    const { data: id, error } = await supabase.rpc("registra_relacio", {
-      p_data: lectura.data,
-      p_fitxer: path,
-      p_nom_fitxer: fitxer.name,
-      p_matricules: lectura.matricules,
-    });
-    if (error) {
-      console.error("Error registrant la relació", error);
-      await esborraPdf(path);
-      return { error: missatgeErrorVehicles(error) };
+  const reg = await registraRelacioDesDeBytes(supabase, { bytes, tipus, nom: fitxer.name, origen: { tipus: "manual" } });
+  if (!reg.ok) {
+    if (reg.error === "document") {
+      console.error("Error pujant la relació", reg.detall);
+      return { error: e.document };
     }
-    relacioId = String(id);
-  } catch (err) {
-    console.error("Error registrant la relació", err);
-    await esborraPdf(path);
-    return { error: e.generic };
+    if (reg.error === "registre") {
+      console.error("Error registrant la relació", reg.detall);
+      return { error: missatgeErrorVehicles(reg.detall as { code?: string; message?: string } | null) };
+    }
+    return { error: missatgeErrorRelacio(reg.error) };
   }
+  if (!reg.nova) return { error: t.vehicles.relacio.duplicada };
+  const relacioId = reg.id;
+  const lectura = reg;
 
   // Les baixes que esperaven Flota AXA i surten a la relació s'envien soles a la corredoria.
   const ok = t.vehicles.relacio.ok(dataCurta(lectura.data), lectura.matricules.length);
