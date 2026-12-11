@@ -7,6 +7,7 @@ import {
   anulaBaixa,
   cancelaBaixaPendent,
   donaDeBaixa,
+  enviaAltaFlota,
   enviaBaixaPendent,
   marcaAssegurat,
   resolEnviament,
@@ -17,24 +18,14 @@ import { MIDA_PDF } from "./regles";
 const boto = "min-h-11 rounded-md px-4 font-medium disabled:opacity-60";
 const tb = t.vehicles.baixa;
 
-/** Botó "Donar de baixa" que obre el formulari (data i, si el vehicle encara no en té, la pòlissa AXA). */
-export function FormulariBaixa({
-  vehicleId,
-  avui,
-  tePolissa,
-}: {
-  vehicleId: string;
-  avui: string;
-  /** El vehicle ja té la pòlissa AXA (PDF) desada. */
-  tePolissa: boolean;
-}) {
+/** Botó "Donar de baixa" que obre el formulari (data). Primer s'envia l'alta a Flota AXA (amb previsualització). */
+export function FormulariBaixa({ vehicleId, avui }: { vehicleId: string; avui: string }) {
   const [obert, setObert] = useState(false);
   const [estat, accio, pendent] = useActionState<EstatAccio, FormData>(
     donaDeBaixa,
     {},
   );
   const [data, setData] = useState(avui);
-  const [massaGran, setMassaGran] = useState(false);
   const { formRef, camp, dialeg } = useConfirmaCorreu(estat.previsualitzacio);
 
   if (!obert) {
@@ -71,33 +62,14 @@ export function FormulariBaixa({
           className="w-full rounded-md border bg-white px-3 py-2 sm:w-auto"
         />
       </label>
-      <label className="block space-y-1">
-        <span
-          className={`block text-sm ${tePolissa ? "text-gray-700" : "text-amber-900"}`}
-        >
-          {tePolissa ? tb.ambPolissa : tb.sensePolissa}
-        </span>
-        <input
-          type="file"
-          name="polissa"
-          accept="application/pdf,.pdf"
-          onChange={(ev) =>
-            setMassaGran((ev.target.files?.[0]?.size ?? 0) > MIDA_PDF)
-          }
-          className="min-w-0 max-w-full text-sm"
-          aria-label={tb.polissa}
-        />
-      </label>
-      {massaGran && (
-        <p className="text-sm text-red-700">{t.vehicles.errors.pdfMida}</p>
-      )}
+      <p className="text-sm text-gray-700">{tb.ajudaFlota}</p>
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"
-          disabled={pendent || massaGran}
+          disabled={pendent}
           className={`${boto} bg-red-700 text-white`}
         >
-          {pendent ? tb.enviant : tb.envia}
+          {pendent ? tb.enviant : tb.enviaAlta}
         </button>
         <button
           type="button"
@@ -249,83 +221,72 @@ export function FormulariAssegurat({ vehicleId }: { vehicleId: string }) {
   );
 }
 
-/** Baixa demanada des d'un Avís d'un vehicle sense pòlissa: pujar-la l'envia a la corredoria. */
-export function FormulariBaixaPendent({
+/** Botó amb previsualització del correu (alta a Flota AXA o baixa a la corredoria) d'una baixa que espera Flota AXA. */
+function BotoCorreuBaixa({
   baixaId,
-  vehicleId,
-  dataBaixa,
+  accio: fn,
+  text,
 }: {
   baixaId: string;
-  vehicleId: string;
-  dataBaixa: string;
+  accio: (prev: EstatAccio, fd: FormData) => Promise<EstatAccio>;
+  text: string;
 }) {
-  const [estat, accio, pendent] = useActionState<EstatAccio, FormData>(
-    enviaBaixaPendent,
-    {},
-  );
-  const [estatC, accioC, pendentC] = useActionState<EstatAccio, FormData>(
-    cancelaBaixaPendent,
-    {},
-  );
-  const [massaGran, setMassaGran] = useState(false);
+  const [estat, accio, pendent] = useActionState<EstatAccio, FormData>(fn, {});
   const { formRef, camp, dialeg } = useConfirmaCorreu(estat.previsualitzacio);
   return (
-    <div className="space-y-2">
-      <form
-        ref={formRef}
-        action={accio}
-        className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm"
-      >
-        {camp}
-        {dialeg}
-        <input type="hidden" name="baixa" value={baixaId} />
-        <input type="hidden" name="vehicle" value={vehicleId} />
-        <p className="text-amber-900">{tb.pendentPolissa(dataBaixa)}</p>
-        <div className="flex flex-wrap items-center gap-3">
-          <input
-            type="file"
-            name="polissa"
-            required
-            accept="application/pdf,.pdf"
-            onChange={(ev) =>
-              setMassaGran((ev.target.files?.[0]?.size ?? 0) > MIDA_PDF)
-            }
-            className="min-w-0 max-w-full text-sm"
-          />
-          <button
-            type="submit"
-            disabled={pendent || massaGran}
-            className={`${boto} bg-red-700 text-white`}
-          >
-            {pendent ? tb.enviant : tb.envia}
-          </button>
-        </div>
-        {massaGran && (
-          <p className="text-red-700">{t.vehicles.errors.pdfMida}</p>
-        )}
-        {!pendent && estat.error && (
-          <p className="text-red-700">{estat.error}</p>
-        )}
-        {!pendent && estat.ok && <p className="text-green-800">{estat.ok}</p>}
-      </form>
+    <form ref={formRef} action={accio} className="flex flex-wrap items-center gap-3">
+      {camp}
+      {dialeg}
+      <input type="hidden" name="baixa" value={baixaId} />
+      <button type="submit" disabled={pendent} className={`${boto} bg-red-700 text-white`}>
+        {pendent ? tb.enviant : text}
+      </button>
+      {!pendent && estat.error && <span className="text-red-700">{estat.error}</span>}
+      {!pendent && estat.ok && <span className="text-green-800">{estat.ok}</span>}
+    </form>
+  );
+}
+
+/**
+ * Baixa 'esperant_flota': falta l'alta (botó per enviar-la), o espera la relació amb la matrícula;
+ * si la relació vigent ja la conté, es pot enviar la baixa a la corredoria a mà. Sempre es pot anul·lar.
+ */
+export function FormulariEsperantFlota({
+  baixaId,
+  dataBaixa,
+  altaFlota,
+  relacioHiEs,
+}: {
+  baixaId: string;
+  /** dd/mm/aaaa */
+  dataBaixa: string;
+  /** Data (dd/mm/aaaa) en què es va enviar l'alta a Flota AXA, o null si no consta enviada. */
+  altaFlota: string | null;
+  /** La relació vigent ja conté la matrícula. */
+  relacioHiEs: boolean;
+}) {
+  const [estatC, accioC, pendentC] = useActionState<EstatAccio, FormData>(cancelaBaixaPendent, {});
+  return (
+    <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
+      <p className="text-amber-900">{altaFlota ? tb.esperantFlota(dataBaixa, altaFlota) : tb.esperantSenseAlta(dataBaixa)}</p>
+      {!altaFlota && <BotoCorreuBaixa baixaId={baixaId} accio={enviaAltaFlota} text={tb.enviaAlta} />}
+      {relacioHiEs && (
+        <>
+          <p className="text-gray-700">{tb.relacioJaHiEs}</p>
+          <BotoCorreuBaixa baixaId={baixaId} accio={enviaBaixaPendent} text={tb.envia} />
+        </>
+      )}
       <form
         action={accioC}
         onSubmit={(ev) => {
           if (!window.confirm(tb.confirmaCancelaPendent)) ev.preventDefault();
         }}
-        className="text-sm"
       >
         <input type="hidden" name="baixa" value={baixaId} />
-        <button
-          type="submit"
-          disabled={pendentC}
-          className="text-red-800 underline disabled:opacity-60"
-        >
+        <button type="submit" disabled={pendentC} className="text-red-800 underline disabled:opacity-60">
           {tb.cancelaPendent}
         </button>
-        {!pendentC && estatC.error && (
-          <span className="ml-2 text-red-700">{estatC.error}</span>
-        )}
+        {!pendentC && estatC.error && <span className="ml-2 text-red-700">{estatC.error}</span>}
       </form>
     </div>
   );

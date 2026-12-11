@@ -259,21 +259,25 @@ export const t = {
     relacio: {
       titol: "Relació de Flota VO",
       vigent: (data: string, n: number) => `Relació vigent del ${data} · ${n} matrícules`,
-      cap: "Encara no s'ha pujat cap Relació de Flota VO. Sense relació, cada baixa demanarà el justificant.",
+      cap: "Encara no s'ha pujat cap Relació de Flota VO. Les baixes esperaran fins que n'entri una amb la matrícula.",
       ajuda:
         "Puja el PDF d'AXA \"Relación de vehículos asegurados\" o l'Excel de Proassa (amb la data al nom del fitxer). Es fa servir la de data més recent.",
       boto: "Puja la relació",
       carregant: "Llegint…",
       ok: (data: string, n: number) => `Relació del ${data} carregada: ${n} matrícules.`,
+      baixes: (enviades: number, fallides: number) =>
+        enviades + fallides === 0
+          ? "Cap baixa esperant Flota AXA hi surt."
+          : `Baixes enviades a la corredoria: ${enviades}.${fallides ? ` Han fallat o no se sap si han sortit: ${fallides} (mira la fila del vehicle).` : ""}`,
+      errorBaixes: "La relació s'ha desat, però no s'han pogut enviar les baixes que l'esperaven. Envia-les des de la fila del vehicle.",
     },
     baixa: {
       boto: "Donar de baixa",
       titol: "Baixa del vehicle",
       data: "Data de baixa",
-      ambPolissa: "S'hi adjuntarà la pòlissa AXA del vehicle. Si en vols posar una de nova, tria-la aquí:",
-      sensePolissa:
-        "El vehicle no té la pòlissa AXA. Si la tens, adjunta-la (PDF); si no, la baixa s'enviarà sense adjunt.",
-      polissa: "Pòlissa AXA del vehicle (PDF)",
+      ajudaFlota:
+        "Primer s'envia l'alta a Flota AXA VO (Proassa). Quan entri una Relació de Flota VO amb la matrícula, la baixa s'enviarà sola a la corredoria amb la relació adjunta.",
+      enviaAlta: "Envia l'alta a Flota AXA",
       envia: "Envia la baixa a la corredoria",
       enviant: "Enviant…",
       cancel: "Cancel·la",
@@ -287,12 +291,20 @@ export const t = {
       anulant: "Anul·lant…",
       confirmaAnula: (mat: string) => `Segur que vols anul·lar la baixa del ${mat}? S'enviarà un correu d'anul·lació a la corredoria.`,
       ok: "Baixa enviada a la corredoria.",
+      okAlta: "Alta enviada a Flota AXA. La baixa s'enviarà a la corredoria quan entri una relació amb la matrícula.",
+      altaIncerta:
+        "Microsoft no ha respost i no sabem si l'alta a Flota AXA ha sortit. Mira a Elements enviats d'assegurances@; si no hi és, torna-la a enviar des de la fila.",
+      altaSenseDesar: "L'alta a Flota AXA ha sortit però no s'ha pogut desar. Recarrega la pàgina i no la tornis a enviar.",
+      esperantSenseAlta: (data: string) => `Baixa amb data ${data} esperant Flota AXA: encara no s'ha enviat l'alta a Proassa.`,
+      esperantFlota: (data: string, alta: string) => `Baixa amb data ${data}. Esperant Flota AXA (alta enviada ${alta}).`,
+      relacioJaHiEs: "La relació vigent ja inclou la matrícula: pots enviar la baixa a la corredoria.",
+      senseRelacio:
+        "La relació vigent no serveix per a aquesta baixa: no inclou la matrícula, l'alta a Flota AXA no consta enviada o la relació és anterior a l'alta.",
+      jaEnCurs: "Aquesta baixa ja s'està enviant o ja s'ha enviat. Recarrega la pàgina.",
       okAnula: "Baixa anul·lada. S'ha enviat el correu a la corredoria.",
       enviantAra: "S'està enviant el correu…",
       pendent: (que: "baixa" | "anullacio") =>
         `Pendent de confirmar: no sabem si el correu ${que === "baixa" ? "de baixa" : "d'anul·lació"} ha sortit. Mira a Elements enviats d'assegurances@.`,
-      pendentPolissa: (data: string) =>
-        `Baixa demanada des d'un avís amb data ${data}, pendent de la pòlissa. Puja-la i s'enviarà a la corredoria.`,
       cancelaPendent: "Anul·la aquesta baixa",
       confirmaCancelaPendent: "Segur que vols anul·lar aquesta baixa? Encara no s'ha enviat res a la corredoria.",
       okCancelaPendent: "Baixa anul·lada.",
@@ -309,13 +321,11 @@ export const t = {
       neteja: "Treu la llista",
       assignat: (m: string) => `Per al ${m}`,
       substitueix: (m: string) => `Per al ${m} (ja en té una: se substituirà)`,
-      baixa: (m: string) => `Per al ${m}: té una baixa pendent de pòlissa, s'enviarà a la corredoria`,
       alText: "Matrícula no trobada al nom: es buscarà dins el PDF",
       noPdf: "No és un PDF: no es desarà",
       massaGran: "Massa gran (màxim 2,5 MB): no es desarà",
       duplicat: (m: string) => `Un altre fitxer ja és per al ${m}: no es desarà`,
       desat: (m: string) => `Desada al ${m}`,
-      desatBaixa: (m: string) => `Desada al ${m} i baixa enviada a la corredoria`,
       noIdentificat: "No s'ha pogut identificar el vehicle (cap o més d'una matrícula al PDF).",
     },
     assegurat: {
@@ -352,7 +362,7 @@ export const t = {
         "No s'ha trobat la data. Al PDF d'AXA ha de dir \"asegurados a dd/mm/aaaa\"; a l'Excel, posa la data al nom del fitxer (p. ex. 2026-11-18).",
       relacioSenseMatricules: "El fitxer no té cap matrícula.",
       dataBaixa: "Tria una data de baixa d'avui o posterior.",
-      polissa: "Adjunta la pòlissa AXA del vehicle (PDF).",
+      senseProassa: "Falta la variable CORREU_PROASSA (adreça de Proassa).",
       pendentConfirmar: "Hi ha un enviament pendent de confirmar per a aquest vehicle. Resol-lo primer.",
       extornRebut: "La corredoria ja ha liquidat l'extorn d'aquesta baixa: no es pot anul·lar.",
       correuIncert:
@@ -362,6 +372,7 @@ export const t = {
       senseBaixa: "Aquest vehicle no té cap baixa per anul·lar.",
       massaTard: "La data de baixa ja ha arribat: la baixa ja no es pot anul·lar.",
       correu: "No s'ha pogut enviar el correu a la corredoria. No s'ha fet cap canvi. Torna-ho a provar.",
+      correuAlta: "No s'ha pogut enviar l'alta a Flota AXA. No s'ha fet cap canvi. Torna-ho a provar.",
       correuAnula: "No s'ha pogut enviar el correu d'anul·lació. La baixa continua vigent. Torna-ho a provar.",
       correuEnviatSenseDesar: "El correu s'ha enviat però no s'ha pogut desar el canvi. Recarrega la pàgina i avisa l'administrador.",
       document: "No s'ha pogut desar el document. Torna-ho a provar.",

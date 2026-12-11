@@ -7,17 +7,34 @@ export function dataCurta(data: string): string {
   return data.split("-").reverse().join("/");
 }
 
-/** S'adjunta sempre la pòlissa AXA del vehicle (Certificat de pòlissa). */
-export function correuBaixa(p: { matricula: string; dataBaixa: string; signatura: string; ambPolissa?: boolean }): Correu {
+/** Baixa a la corredoria: s'adjunta la Relació de Flota AXA on consta que el vehicle ja és a la Flota VO. */
+export function correuBaixa(p: { matricula: string; dataBaixa: string; signatura: string }): Correu {
   return {
     assumpte: `Baixa flota tot risc – ${p.matricula}`,
     cos: [
       "Bones,",
       "",
       `Sol·licitem la baixa de la matrícula ${p.matricula} amb data ${dataCurta(p.dataBaixa)}.`,
-      ...(p.ambPolissa === false ? [] : ["Adjunto pòlissa AXA."]),
+      "Adjunto relació de Flota AXA on consta assegurat.",
       "",
       "Salutacions",
+      p.signatura,
+    ].join("\n"),
+  };
+}
+
+/** Alta a la Flota AXA VO (Proassa) d'un vehicle que es dona de baixa de tot risc. Mateix idioma que l'enviament d'estoc. */
+export function correuAltaFlotaAxa(p: { matricula: string; marcaModel: string | null; data: string; signatura: string }): Correu {
+  return {
+    assumpte: `Alta flota VO – ${p.matricula}`,
+    cos: [
+      "Buenos días,",
+      "",
+      "Os pedimos el alta en la póliza Flota VO del vehículo:",
+      ...(p.marcaModel ? [p.marcaModel.toUpperCase()] : []),
+      `Matrícula: ${p.matricula} · Fecha de alta: ${dataCurta(p.data)}`,
+      "",
+      "Saludos,",
       p.signatura,
     ].join("\n"),
   };
@@ -247,15 +264,27 @@ export function correuResumIncidencies(p: {
   };
 }
 
-/** Avís a Administració: baixa demanada des d'un Avís d'un vehicle sense pòlissa desada. */
-export function correuBaixaPendentPolissa(p: { matricula: string; dataBaixa: string; qui: string; enllac: string }): Correu {
+/** Avís a Administració: baixa demanada des d'un Avís; l'alta a Flota AXA ha sortit (o no) cap a Proassa. */
+export function correuAltaFlotaAvis(p: {
+  matricula: string;
+  dataBaixa: string;
+  qui: string;
+  /** enviada: ha sortit; fallida: no ha sortit; incerta: no se sap. */
+  resultat: "enviada" | "fallida" | "incerta";
+  enllac: string;
+}): Correu {
+  const enviada = p.resultat === "enviada";
   return {
-    assumpte: `Baixa pendent de pòlissa – ${p.matricula}`,
+    assumpte: `${enviada ? "Alta a Flota AXA enviada" : "Alta a Flota AXA no enviada"} – ${p.matricula}`,
     cos: [
       "Hola,",
       "",
-      `${p.qui} ha demanat la baixa del ${p.matricula} amb data ${dataCurta(p.dataBaixa)}, però el vehicle no té la pòlissa desada.`,
-      "Puja-la a la fila del vehicle i la baixa s'enviarà a la corredoria.",
+      `${p.qui} ha demanat la baixa del ${p.matricula} amb data ${dataCurta(p.dataBaixa)} des d'un avís.`,
+      enviada
+        ? "S'ha enviat l'alta a Flota AXA (Proassa). La baixa s'enviarà sola a la corredoria quan arribi una relació amb la matrícula."
+        : p.resultat === "incerta"
+          ? "No sabem si l'alta a Flota AXA (Proassa) ha sortit. Mira a Elements enviats d'assegurances@ i, si no hi és, envia-la des de la fila del vehicle."
+          : "L'alta a Flota AXA (Proassa) no s'ha pogut enviar. Envia-la des de la fila del vehicle.",
       "",
       p.enllac,
       "",
@@ -264,15 +293,29 @@ export function correuBaixaPendentPolissa(p: { matricula: string; dataBaixa: str
   };
 }
 
-/** Avís a Administració: la baixa demanada des d'un Avís no s'ha pogut enviar a la corredoria. */
-export function correuBaixaAvisFallida(p: { matricula: string; dataBaixa: string; enllac: string }): Correu {
+/** Resum a Administració de les baixes enviades soles a la corredoria en entrar una Relació de Flota VO. */
+export function correuBaixesRelacio(p: {
+  dataRelacio: string;
+  enviades: { matricula: string; dataBaixa: string }[];
+  fallides: string[];
+  incertes: string[];
+  enllac: string;
+}): Correu {
+  const n = p.enviades.length;
+  const problemes = p.fallides.length + p.incertes.length;
   return {
-    assumpte: `No s'ha pogut enviar la baixa – ${p.matricula}`,
+    assumpte: `Baixes enviades a la corredoria: ${n}${problemes ? ` · ${problemes} per revisar` : ""}`,
     cos: [
       "Hola,",
       "",
-      `S'ha demanat la baixa del ${p.matricula} amb data ${dataCurta(p.dataBaixa)} des d'un avís, però el correu a la corredoria ha fallat.`,
-      "L'avís torna a estar pendent. Fes la baixa des de la fila del vehicle.",
+      `Ha entrat la Relació de Flota VO del ${dataCurta(p.dataRelacio)}. Baixes que esperaven Flota AXA:`,
+      ...(n ? ["", "Enviades a la corredoria amb la relació adjunta:", ...p.enviades.map((b) => `- ${b.matricula} · baixa ${dataCurta(b.dataBaixa)}`)] : []),
+      ...(p.fallides.length
+        ? ["", "No s'han pogut enviar (continuen esperant; torna-ho a provar des de la fila):", ...p.fallides.map((m) => `- ${m}`)]
+        : []),
+      ...(p.incertes.length
+        ? ["", "No sabem si han sortit (mira a Elements enviats d'assegurances@ i indica-ho a la fila):", ...p.incertes.map((m) => `- ${m}`)]
+        : []),
       "",
       p.enllac,
       "",

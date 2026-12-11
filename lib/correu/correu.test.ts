@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { destinataris, destinatarisAvis, destinatarisProassa, llegeixConfigCorreu } from "./config";
-import { avisResolucioAlta, correuAlta, correuAnullacio, correuBaixa, correuEstocProassa, correuReclamacioExtorns, correuResumIncidencies } from "./plantilles";
+import {
+  avisResolucioAlta,
+  correuAlta,
+  correuAltaFlotaAvis,
+  correuAltaFlotaAxa,
+  correuAnullacio,
+  correuBaixa,
+  correuBaixesRelacio,
+  correuEstocProassa, correuReclamacioExtorns, correuResumIncidencies } from "./plantilles";
 
 const ENTORN = {
   AZURE_TENANT_ID: "tenant",
@@ -14,17 +22,53 @@ const ENTORN = {
 };
 
 describe("correuBaixa", () => {
-  it("segueix el format d'Administració i adjunta la pòlissa AXA", () => {
+  it("segueix el format d'Administració i adjunta la relació de Flota AXA", () => {
     const c = correuBaixa({ matricula: "0246NSZ", dataBaixa: "2026-11-25", signatura: "Nuri" });
     expect(c.assumpte).toBe("Baixa flota tot risc – 0246NSZ");
     expect(c.cos).toBe(
-      "Bones,\n\nSol·licitem la baixa de la matrícula 0246NSZ amb data 25/11/2026.\nAdjunto pòlissa AXA.\n\nSalutacions\nNuri",
+      "Bones,\n\nSol·licitem la baixa de la matrícula 0246NSZ amb data 25/11/2026.\nAdjunto relació de Flota AXA on consta assegurat.\n\nSalutacions\nNuri",
     );
   });
+});
 
-  it("sense pòlissa no diu que l'adjunta", () => {
-    const c = correuBaixa({ matricula: "0246NSZ", dataBaixa: "2026-11-25", signatura: "Nuri", ambPolissa: false });
-    expect(c.cos).toBe("Bones,\n\nSol·licitem la baixa de la matrícula 0246NSZ amb data 25/11/2026.\n\nSalutacions\nNuri");
+describe("correuAltaFlotaAxa", () => {
+  it("demana l'alta a la Flota VO amb marca, matrícula i data", () => {
+    const c = correuAltaFlotaAxa({ matricula: "4169GJP", marcaModel: "Seat Ibiza", data: "2026-12-15", signatura: "Nuri" });
+    expect(c.assumpte).toBe("Alta flota VO – 4169GJP");
+    expect(c.cos).toContain("SEAT IBIZA\nMatrícula: 4169GJP · Fecha de alta: 15/12/2026");
+    expect(c.cos.endsWith("Nuri")).toBe(true);
+  });
+
+  it("sense marca no deixa cap línia buida", () => {
+    const c = correuAltaFlotaAxa({ matricula: "4169GJP", marcaModel: null, data: "2026-12-15", signatura: "Nuri" });
+    expect(c.cos).toContain("del vehículo:\nMatrícula: 4169GJP");
+  });
+});
+
+describe("correuAltaFlotaAvis", () => {
+  it("diu si l'alta ha sortit o s'ha d'enviar des de la fila", () => {
+    const p = { matricula: "4169GJP", dataBaixa: "2026-12-15", qui: "Anna", enllac: "https://x/admin/vehicles" };
+    expect(correuAltaFlotaAvis({ ...p, resultat: "enviada" }).assumpte).toBe("Alta a Flota AXA enviada – 4169GJP");
+    const f = correuAltaFlotaAvis({ ...p, resultat: "fallida" });
+    expect(f.assumpte).toBe("Alta a Flota AXA no enviada – 4169GJP");
+    expect(f.cos).toContain("Envia-la des de la fila del vehicle.");
+    expect(correuAltaFlotaAvis({ ...p, resultat: "incerta" }).cos).toContain("Elements enviats");
+  });
+});
+
+describe("correuBaixesRelacio", () => {
+  it("resumeix les enviades i les que cal revisar", () => {
+    const c = correuBaixesRelacio({
+      dataRelacio: "2026-12-11",
+      enviades: [{ matricula: "4169GJP", dataBaixa: "2026-12-11" }],
+      fallides: ["1111AAA"],
+      incertes: [],
+      enllac: "https://x",
+    });
+    expect(c.assumpte).toBe("Baixes enviades a la corredoria: 1 · 1 per revisar");
+    expect(c.cos).toContain("- 4169GJP · baixa 11/12/2026");
+    expect(c.cos).toContain("- 1111AAA");
+    expect(c.cos).not.toContain("No sabem si han sortit");
   });
 });
 

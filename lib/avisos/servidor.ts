@@ -1,11 +1,10 @@
 import "server-only";
-import { destinatarisAvis } from "../correu/config";
+import { destinatarisAvis, destinatarisProassa } from "../correu/config";
 import { configCorreu, enviaCorreu, ErrorCorreu } from "../correu/graph";
 import {
+  correuAltaFlotaAvis,
+  correuAltaFlotaAxa,
   correuAvis,
-  correuBaixa,
-  correuBaixaAvisFallida,
-  correuBaixaPendentPolissa,
   correuResumIncidencies,
   type Correu,
 } from "../correu/plantilles";
@@ -14,7 +13,6 @@ import { dataMaximaAssessor, teLimitAssessor, type Carrec } from "../carrecs";
 import { avuiMadrid } from "../dies-laborables";
 import { t } from "../textos";
 import { llistaIncidencies, NOM_TIPUS } from "../incidencies/llista";
-import { descarregaPdf } from "../documents";
 import { extornEsperat } from "../extorns/calcula";
 import { createAdminClient } from "../supabase/admin";
 import {
@@ -33,7 +31,7 @@ type Admin = ReturnType<typeof createAdminClient>;
 type Usuari = { id: string; email: string; nom: string; admin: boolean };
 
 /** Adreça pública de l'eina (per als enllaços dels correus de la revisió diària). */
-function urlApp(): string {
+export function urlApp(): string {
   const u = process.env.APP_URL?.trim().replace(/\/$/, "");
   if (!u) throw new Error("Falta la variable APP_URL");
   return u;
@@ -120,7 +118,7 @@ export async function revisaAvisos(ara = new Date()): Promise<ResultatRevisio> {
     admin
       .from("baixes")
       .select("vehicle_id")
-      .in("estat", ["pendent_polissa", "enviant", "enviada", "anullant"])
+      .in("estat", ["esperant_flota", "enviant", "enviada", "anullant"])
       .returns<{ vehicle_id: string }[]>(),
     admin
       .from("avisos")
@@ -304,11 +302,10 @@ const M = {
   data: "Tria una data a partir d'avui.",
   dataFutura: "Tria una data posterior a avui i com a molt d'aquí a un any.",
   jaBaixa: "Aquest vehicle ja té una baixa en curs.",
-  correu: "No s'ha pogut enviar la baixa a la corredoria. Administració ho revisarà.",
-  incert: "La baixa s'està enviant; Administració comprovarà que hagi sortit.",
   generic: "No s'ha pogut desar la resposta. Torna-ho a provar.",
-  okBaixa: (d: string) => `Fet: s'ha enviat la baixa amb data ${d} a la corredoria.`,
-  okPendent: (d: string) => `Fet: baixa amb data ${d} registrada. Administració hi afegirà la pòlissa i l'enviarà.`,
+  okBaixa: (d: string) =>
+    `Fet: baixa amb data ${d} registrada i alta demanada a Flota AXA. S'enviarà a la corredoria quan Flota AXA confirmi l'alta.`,
+  okBaixaSenseAlta: (d: string) => `Fet: baixa amb data ${d} registrada. Administració enviarà l'alta a Flota AXA.`,
   okMante: "Fet: es manté assegurat.",
   okManteFins: (d: string) => `Fet: es manté fins al ${d}. T'avisarem aquell dia.`,
 };
@@ -327,7 +324,7 @@ export async function respon(
   try {
     const { data: a, error } = await admin
       .from("avisos")
-      .select("id, tipus, estat, vehicles_assegurats!inner(id, matricula, data_alta, prima_total, polissa_path)")
+      .select("id, tipus, estat, vehicles_assegurats!inner(id, matricula, marca_model, data_alta, prima_total)")
       .eq("id", avisId)
       .single<{
         id: string;
@@ -336,9 +333,9 @@ export async function respon(
         vehicles_assegurats: {
           id: string;
           matricula: string;
+          marca_model: string | null;
           data_alta: string | null;
           prima_total: number | null;
-          polissa_path: string | null;
         };
       }>();
     if (error) throw error;
@@ -367,58 +364,68 @@ export async function respon(
       return { ok: resposta === "mante" ? M.okMante : M.okManteFins(curta(data!)) };
     }
 
-    // Baixa (FR-11 des d'un Avís): crear la baixa i resoldre l'Avís és una sola transacció.
+    // Baixa (FR-11 des d'un Avís): crear la baixa ('esperant_flota') i resoldre l'Avís és una sola transacció.
     if (!esDataReal(data) || data < avui) return { error: M.data };
     const { data: baixaId, error: eB } = await admin.rpc("respon_baixa_avis", {
       p_avis: avisId,
       p_usuari: usuariId,
       p_data: data,
       p_extorn: extornEsperat(v.prima_total === null ? null : Number(v.prima_total), data),
-      p_polissa: v.polissa_path,
     });
     if (eB) {
       if (eB.message.includes("avis_resolt")) return { error: M.resolt };
       return { error: eB.message.includes("ja_baixa") ? M.jaBaixa : M.generic };
     }
 
-    if (!v.polissa_path) {
+    // L'alta a Flota AXA (Proassa) surt directa, sense previsualització; Administració en rep l'avís.
+    const resultat = await enviaAltaFlotaAvis(admin, String(baixaId), v.matricula, v.marca_model, data);
+    // La baixa ja està creada: l'avís a Administració no pot fer fallar la resposta.
+    try {
       const { data: qui } = await admin.from("usuaris").select("nom").eq("id", usuariId).single<{ nom: string }>();
       await avisaAdmins(
+        correuAltaFlotaAvis({ matricula: v.matricula, dataBaixa: data, qui: qui?.nom ?? "—", resultat, enllac: `${urlApp()}/admin/vehicles?veure=tots` }),
         admin,
-        correuBaixaPendentPolissa({ matricula: v.matricula, dataBaixa: data, qui: qui?.nom ?? "—", enllac: `${urlApp()}/admin/vehicles?veure=tots` }),
       );
-      return { ok: M.okPendent(curta(data)) };
-    }
-
-    // Amb pòlissa: s'envia ara (dues fases, com la baixa d'Administració).
-    try {
-      const config = configCorreu();
-      const contingut = await descarregaPdf(v.polissa_path);
-      await enviaCorreu(correuBaixa({ matricula: v.matricula, dataBaixa: data, signatura: config.signatura }), [
-        { nom: `POL. ${v.matricula}.pdf`, contingut, tipus: "application/pdf" },
-      ]);
     } catch (err) {
-      console.error("Error enviant la baixa des d'un avís", baixaId, err);
-      if (err instanceof ErrorCorreu && err.incert) return { ok: M.incert };
-      // Ha fallat segur: la baixa queda fallida, l'Avís es reobre i Administració ho sap.
-      await admin.rpc("falla_baixa_avis", { p_baixa: baixaId });
-      await avisaAdmins(admin, correuBaixaAvisFallida({ matricula: v.matricula, dataBaixa: data, enllac: `${urlApp()}/admin/vehicles?veure=tots` }));
-      return { error: M.correu };
+      console.error("No s'ha pogut avisar Administració de l'alta a Flota AXA", baixaId, err);
     }
-    const { error: eC } = await admin.rpc("confirma_baixa_avis", { p_baixa: baixaId, p_usuari: usuariId });
-    if (eC) {
-      console.error("Baixa enviada des d'un avís però no confirmada", baixaId, eC);
-      return { ok: M.incert };
-    }
-    return { ok: M.okBaixa(curta(data)) };
+    return { ok: resultat === "enviada" ? M.okBaixa(curta(data)) : M.okBaixaSenseAlta(curta(data)) };
   } catch (err) {
     console.error("Error responent l'avís", avisId, err);
     return { error: M.generic };
   }
 }
 
+/**
+ * Envia l'alta a Flota AXA d'una baixa creada des d'un Avís i la marca enviada. No llança:
+ * si falla (o no se sap), la baixa queda amb `alta_flota_at` nul i Administració la reenvia des de la fila.
+ */
+async function enviaAltaFlotaAvis(
+  admin: Admin,
+  baixaId: string,
+  matricula: string,
+  marcaModel: string | null,
+  dataBaixa: string,
+): Promise<"enviada" | "fallida" | "incerta"> {
+  try {
+    const config = configCorreu();
+    const dest = destinatarisProassa(config);
+    if (!dest) throw new Error("Falta CORREU_PROASSA");
+    await enviaCorreu(correuAltaFlotaAxa({ matricula, marcaModel, data: dataBaixa, signatura: config.signatura }), [], dest);
+  } catch (err) {
+    console.error("Error enviant l'alta a Flota AXA des d'un avís", baixaId, err);
+    return err instanceof ErrorCorreu && err.incert ? "incerta" : "fallida";
+  }
+  const { error } = await admin.rpc("marca_alta_flota", { p_baixa: baixaId });
+  if (error) {
+    console.error("Alta a Flota AXA enviada però no desada", baixaId, error);
+    return "incerta";
+  }
+  return "enviada";
+}
+
 /** Correu a tots els usuaris d'Administració actius. No llança. */
-async function avisaAdmins(admin: Admin, correu: Correu): Promise<void> {
+export async function avisaAdmins(correu: Correu, admin: Admin = createAdminClient()): Promise<void> {
   try {
     const usuaris = await usuarisActius(admin);
     for (const u of usuaris.values()) if (u.admin) await envia(correu, u);

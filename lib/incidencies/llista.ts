@@ -5,7 +5,7 @@ import { avuiMadrid } from "../dies-laborables";
 /** Incidències (PRD FR-17): situacions que l'eina no resol sola, derivades de l'estat de les taules. */
 export type TipusIncidencia =
   | "avis_sense_resposta"
-  | "baixa_pendent_polissa"
+  | "baixa_esperant_flota"
   | "baixa_fallida"
   | "alta_incerta"
   | "flota_fallida"
@@ -43,7 +43,7 @@ export type Incidencia = {
 
 export const NOM_TIPUS: Record<TipusIncidencia, string> = {
   avis_sense_resposta: "Avís sense resposta",
-  baixa_pendent_polissa: "Baixa pendent de pòlissa",
+  baixa_esperant_flota: "Baixa esperant Flota AXA",
   baixa_fallida: "Baixa fallida o incerta",
   alta_incerta: "Alta amb enviament incert",
   flota_fallida: "Enviament a Proassa fallit",
@@ -89,6 +89,9 @@ export function esPerReclamar(b: BaixaExtorn & { reclamada_at: string | null }, 
   return b.reclamada_at === null || new Date(b.reclamada_at).getTime() <= ara.getTime() - DIES_ENTRE_RECLAMACIONS * 86_400_000;
 }
 
+/** Dies esperant la relació de Flota AXA (des de l'alta) a partir dels quals és incidència. */
+export const DIES_ESPERANT_FLOTA = 15;
+
 /** Un enviament en curs més antic que això es considera incert. */
 export const MINUTS_INCERT = 15;
 
@@ -114,6 +117,8 @@ export type Fonts = {
     extorn_liquidat: number | null;
     liquidada_at: string | null;
     reclamada_at: string | null;
+    /** Quan es va enviar l'alta a Flota AXA (baixes 'esperant_flota'). */
+    alta_flota_at: string | null;
     created_at: string;
     updated_at: string;
     matricula: string;
@@ -168,7 +173,7 @@ export function construeixIncidencies(f: Fonts, ara: Date = new Date()): Inciden
   // Un avís en excepció deixa de ser obert si el vehicle ja no està assegurat o té una baixa en curs;
   // si el vehicle en té més d'un, només es mostra el més recent.
   const baixaEnCurs = new Set(
-    f.baixes.filter((b) => ["pendent_polissa", "enviant", "enviada", "anullant"].includes(b.estat)).map((b) => b.vehicle_id),
+    f.baixes.filter((b) => ["esperant_flota", "enviant", "enviada", "anullant"].includes(b.estat)).map((b) => b.vehicle_id),
   );
   const avisPerVehicle = new Map<string, Fonts["avisos"][number]>();
   for (const a of f.avisos) {
@@ -195,15 +200,22 @@ export function construeixIncidencies(f: Fonts, ara: Date = new Date()): Inciden
     if (!prev || b.created_at > prev.created_at) darrera.set(b.vehicle_id, b);
   }
   for (const b of darrera.values()) {
-    if (b.estat === "pendent_polissa") {
-      r.push({
-        tipus: "baixa_pendent_polissa",
-        vehicle: b.vehicle_id,
-        matricula: b.matricula,
-        data: b.created_at,
-        descripcio: "Baixa demanada però el vehicle no té la pòlissa desada. Puja-la per enviar-la.",
-        enllac: VEHICLES,
-      });
+    if (b.estat === "esperant_flota") {
+      // Alta no enviada (o incerta), o massa dies esperant la relació amb la matrícula.
+      const espera = b.alta_flota_at !== null && ara.getTime() - new Date(b.alta_flota_at).getTime() > DIES_ESPERANT_FLOTA * 86_400_000;
+      if (b.alta_flota_at === null || espera) {
+        r.push({
+          tipus: "baixa_esperant_flota",
+          vehicle: b.vehicle_id,
+          matricula: b.matricula,
+          data: b.alta_flota_at ?? b.created_at,
+          descripcio:
+            b.alta_flota_at === null
+              ? "Baixa demanada però l'alta a Flota AXA no consta enviada. Envia-la des de la fila del vehicle."
+              : `Fa més de ${DIES_ESPERANT_FLOTA} dies que s'espera la relació de Flota AXA amb aquesta matrícula.`,
+          enllac: VEHICLES,
+        });
+      }
     } else if ((b.estat === "fallida" && b.estat_vehicle === "assegurat") || (b.estat === "enviant" && antic(b.updated_at))) {
       r.push({
         tipus: "baixa_fallida",
@@ -409,7 +421,7 @@ export async function llegeixFonts(client: SupabaseClient): Promise<Fonts> {
     client
       .from("baixes")
       .select(
-        "id, vehicle_id, estat, data_baixa, extorn_esperat, extorn_liquidat, liquidada_at, reclamada_at, created_at, updated_at, vehicles_assegurats!inner(matricula, estat)",
+        "id, vehicle_id, estat, data_baixa, extorn_esperat, extorn_liquidat, liquidada_at, reclamada_at, alta_flota_at, created_at, updated_at, vehicles_assegurats!inner(matricula, estat)",
       )
       // No cal tot l'historial: les liquidades ja estan tancades. Les fallides i anul·lades sí que hi són
       // (per saber quina és la darrera baixa de cada vehicle).

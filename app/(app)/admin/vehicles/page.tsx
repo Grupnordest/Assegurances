@@ -5,6 +5,8 @@ import { t } from "@/lib/textos";
 import { esAdmin, exigeixUsuariActiu } from "@/lib/usuari-actual";
 import FilaVehicle, { type VehicleFila } from "./fila-vehicle";
 import FormulariLlistat from "./formulari-llistat";
+import FormulariRelacio from "./formulari-relacio";
+import { baixesALaRelacio, relacioValidaPerBaixa } from "@/lib/baixes/regles";
 import PujadaPolisses from "./pujada-polisses";
 import type { FilaDescartada } from "@/lib/flota/llegeix-llistat";
 import { textDescartades } from "./regles";
@@ -29,8 +31,9 @@ const dataCurtaMadrid = new Intl.DateTimeFormat("ca-ES", { dateStyle: "short", t
 type BaixaEnCurs = {
   id: string;
   vehicle_id: string;
-  estat: "pendent_polissa" | "enviant" | "enviada" | "anullant";
+  estat: "esperant_flota" | "enviant" | "enviada" | "anullant";
   data_baixa: string;
+  alta_flota_at: string | null;
   extorn_esperat: number | null;
   extorn_liquidat: number | null;
   liquidada_at: string | null;
@@ -82,6 +85,7 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
     { data: baixes, error: errB },
     { data: tancats, error: errT },
     { data: capVendesVn, error: errCvn },
+    { data: relacio, error: errR },
   ] = await Promise.all([
       supabase.from("usuaris").select("id, nom").eq("actiu", true).order("nom").returns<{ id: string; nom: string }[]>(),
       supabase.from("centres").select("id, nom").order("id").returns<{ id: number; nom: string }[]>(),
@@ -100,8 +104,8 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
         .returns<{ id: string }[]>(),
       supabase
         .from("baixes")
-        .select("id, vehicle_id, estat, data_baixa, extorn_esperat, extorn_liquidat, liquidada_at, updated_at")
-        .in("estat", ["pendent_polissa", "enviant", "enviada", "anullant"])
+        .select("id, vehicle_id, estat, data_baixa, alta_flota_at, extorn_esperat, extorn_liquidat, liquidada_at, updated_at")
+        .in("estat", ["esperant_flota", "enviant", "enviada", "anullant"])
         .returns<BaixaEnCurs[]>(),
       // Vehicles Tancats amb l'extorn liquidat els últims 30 dies (per veure "Extorn liquidat X €").
       supabase
@@ -128,6 +132,11 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
         .order("nom")
         .limit(1)
         .maybeSingle<{ nom: string }>(),
+      // Relació de Flota VO vigent: si ja conté la matrícula d'una baixa que espera, es pot enviar a mà.
+      supabase
+        .from("relacio_flota_vigent")
+        .select("data_relacio, matricules")
+        .maybeSingle<{ data_relacio: string; matricules: string[] }>(),
     ]);
   if (errU) throw errU;
   if (errCvn) throw errCvn;
@@ -136,10 +145,14 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
   if (errPol) throw errPol;
   if (errB) throw errB;
   if (errT) throw errT;
+  if (errR) throw errR;
 
   const avui = avuiMadrid();
   const tePolissa = new Set(ambPolissa.map((p) => p.id));
   const fa2min = Date.now() - 2 * 60_000;
+  const matricula = new Map(vehicles.map((v) => [v.id, v.matricula]));
+  const ambRelacio = (vehicleId: string) =>
+    !!relacio && baixesALaRelacio([{ matricula: matricula.get(vehicleId) ?? "" }], relacio.matricules).length > 0;
   const baixaDe = new Map(
     baixes.map((b) => [
       b.vehicle_id,
@@ -147,6 +160,12 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
         id: b.id,
         estat: b.estat,
         data_baixa: b.data_baixa,
+        alta_flota_at: b.alta_flota_at,
+        // Mateixa regla que l'enviament: alta enviada i relació del dia de l'alta (Madrid) o posterior.
+        relacio_hi_es:
+          b.estat === "esperant_flota" &&
+          ambRelacio(b.vehicle_id) &&
+          relacioValidaPerBaixa(b.alta_flota_at ? avuiMadrid(new Date(b.alta_flota_at)) : null, relacio!.data_relacio),
         extorn_esperat: b.extorn_esperat === null ? null : Number(b.extorn_esperat),
         extorn_liquidat: b.extorn_liquidat === null ? null : Number(b.extorn_liquidat),
         liquidada_at: b.liquidada_at,
@@ -181,8 +200,11 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
           id: v.id,
           matricula: v.matricula,
           tePolissa: tePolissa.has(v.id),
-          baixaPendent: baixaDe.get(v.id)?.estat === "pendent_polissa",
         }))}
+      />
+
+      <FormulariRelacio
+        vigent={relacio ? tv.relacio.vigent(relacio.data_relacio.split("-").reverse().join("/"), relacio.matricules.length) : null}
       />
 
       <nav className="flex flex-wrap gap-2">

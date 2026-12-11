@@ -1,10 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { destinataris } from "@/lib/correu/config";
-import { configCorreu, enviaCorreu, ErrorCorreu, type Adjunt } from "@/lib/correu/graph";
+import { baixesALaRelacio, dataEnviament, mimeRelacio } from "@/lib/baixes/regles";
+import { enviaBaixaAmbRelacio, enviaBaixesDeRelacio, relacioVal } from "@/lib/baixes/relacio";
+import { destinataris, destinatarisProassa } from "@/lib/correu/config";
+import { configCorreu, enviaCorreu, ErrorCorreu } from "@/lib/correu/graph";
 import { calConfirmar, previsualitza, type Previsualitzacio } from "@/lib/correu/previsualitzacio";
-import { correuAnullacio, correuBaixa, dataCurta } from "@/lib/correu/plantilles";
+import { correuAltaFlotaAxa, correuAnullacio, correuBaixa, dataCurta } from "@/lib/correu/plantilles";
 import { avuiMadrid } from "@/lib/dies-laborables";
 import { descarregaPdf, esborraPdf, pujaPdf } from "@/lib/documents";
 import { extornEsperat } from "@/lib/extorns/calcula";
@@ -68,9 +70,10 @@ export async function carregaRelacio(_prev: EstatAccio, formData: FormData): Pro
     console.error("Error pujant la relació", err);
     return { error: e.document };
   }
+  const supabase = await createClient();
+  let relacioId: string;
   try {
-    const supabase = await createClient();
-    const { error } = await supabase.rpc("registra_relacio", {
+    const { data: id, error } = await supabase.rpc("registra_relacio", {
       p_data: lectura.data,
       p_fitxer: path,
       p_nom_fitxer: fitxer.name,
@@ -81,21 +84,30 @@ export async function carregaRelacio(_prev: EstatAccio, formData: FormData): Pro
       await esborraPdf(path);
       return { error: missatgeErrorVehicles(error) };
     }
+    relacioId = String(id);
   } catch (err) {
     console.error("Error registrant la relació", err);
     await esborraPdf(path);
     return { error: e.generic };
   }
 
+  // Les baixes que esperaven Flota AXA i surten a la relació s'envien soles a la corredoria.
+  const ok = t.vehicles.relacio.ok(dataCurta(lectura.data), lectura.matricules.length);
   revalidatePath("/admin/vehicles");
-  return { ok: t.vehicles.relacio.ok(dataCurta(lectura.data), lectura.matricules.length) };
+  try {
+    const r = await enviaBaixesDeRelacio(supabase, relacioId);
+    return { ok: `${ok} ${t.vehicles.relacio.baixes(r.enviades.length, r.fallides.length + r.incertes.length)}` };
+  } catch (err) {
+    console.error("Error enviant les baixes de la relació", relacioId, err);
+    return { ok, error: t.vehicles.relacio.errorBaixes };
+  }
 }
 
 /**
- * Baixa real (FR-11 + FR-9 + FR-23). Dues fases perquè correu i estat no es desquadrin:
- * prepara (reserva) → envia → confirma. Si és segur que el correu no ha sortit, es descarta;
- * si no se sap (timeout, o el correu ha sortit però no s'ha pogut desar), la reserva es queda
- * "pendent de confirmar" i Administració ho resol a la fila del vehicle.
+ * Baixa des d'Administració (spec baixa via Flota AXA): s'envia l'alta a Flota AXA VO (Proassa) i la baixa
+ * queda 'esperant_flota'. Dues fases: prepara (reserva) → correu → marca l'alta. Si és segur que el correu
+ * no ha sortit, es descarta; si no se sap, la baixa queda amb l'alta sense marcar i es pot reenviar des de la fila.
+ * La baixa a la corredoria sortirà sola quan entri una relació amb la matrícula.
  */
 export async function donaDeBaixa(_prev: EstatAccio, formData: FormData): Promise<EstatAccio> {
   if (!esAdmin(await obtenirUsuariActual())) return { error: e.permis };
@@ -111,44 +123,30 @@ export async function donaDeBaixa(_prev: EstatAccio, formData: FormData): Promis
   try {
     const { data: vehicle, error: errV } = await supabase
       .from("vehicles_assegurats")
-      .select("matricula, estat, prima_total, polissa_path")
+      .select("matricula, marca_model, estat, prima_total")
       .eq("id", id)
-      .maybeSingle<{ matricula: string; estat: string; prima_total: number | null; polissa_path: string | null }>();
+      .maybeSingle<{ matricula: string; marca_model: string | null; estat: string; prima_total: number | null }>();
     if (errV) throw errV;
     if (!vehicle) return { error: e.noTrobat };
     if (vehicle.estat === "baixa_enviada" || vehicle.estat === "donat_de_baixa") return { error: e.jaBaixa };
     if (vehicle.estat !== "assegurat") return { error: e.estatBaixa };
 
-    // Adjunt: la pòlissa AXA del vehicle. Si se'n puja una al formulari, es desa al vehicle (substitueix l'anterior).
-    const pdfNou = await pdfDelFormulari(formData.get("polissa"));
-    if (typeof pdfNou === "string") return { error: pdfNou };
-    // Sense pòlissa (Masnou encara no l'ha enviada): la baixa surt igualment, sense adjunt.
-    const ambPolissa = pdfNou !== null || !!vehicle.polissa_path;
-
     const config = configCorreu();
-    const correu = correuBaixa({ matricula: vehicle.matricula, dataBaixa, signatura: config.signatura, ambPolissa });
-    const nomAdjunt = `POL. ${vehicle.matricula}.pdf`;
+    const dest = destinatarisProassa(config);
+    if (!dest) return { error: e.senseProassa };
+    const correu = correuAltaFlotaAxa({
+      matricula: vehicle.matricula,
+      marcaModel: vehicle.marca_model,
+      data: dataBaixa,
+      signatura: config.signatura,
+    });
     // Res no es desa ni s'envia fins que l'usuari ha vist aquest correu exacte.
-    const vista = previsualitza(config, correu, destinataris(config), ambPolissa ? [nomAdjunt] : []);
+    const vista = previsualitza(config, correu, dest);
     if (calConfirmar(formData, vista)) return { previsualitzacio: vista };
 
-    let polissaPath: string | null = vehicle.polissa_path;
-    let contingut: Uint8Array | null = null;
-    if (pdfNou) {
-      polissaPath = `polisses/${id}.pdf`;
-      await pujaPdf(polissaPath, pdfNou);
-      const { error: errPol } = await supabase.rpc("desa_polissa", { p_vehicle: id, p_path: polissaPath });
-      if (errPol) throw errPol;
-      contingut = pdfNou;
-    } else if (polissaPath) {
-      contingut = await descarregaPdf(polissaPath);
-    }
-    const adjunts: Adjunt[] = contingut ? [{ nom: nomAdjunt, contingut, tipus: "application/pdf" }] : [];
-
-    const { data: reserva, error: errP } = await supabase.rpc("prepara_baixa", {
+    const { data: reserva, error: errP } = await supabase.rpc("prepara_baixa_flota", {
       p_vehicle: id,
       p_data: dataBaixa,
-      p_tipus: "polissa",
       p_extorn: extornEsperat(vehicle.prima_total === null ? null : Number(vehicle.prima_total), dataBaixa),
     });
     if (errP) {
@@ -157,47 +155,85 @@ export async function donaDeBaixa(_prev: EstatAccio, formData: FormData): Promis
     }
     baixaId = String(reserva);
 
-    // El document adjunt queda lligat a la baixa abans d'enviar: si l'enviament queda incert, "Sí, ha sortit" el conserva.
-    const justificantPath = polissaPath;
-    if (justificantPath) {
-      const { error: errJ } = await supabase.rpc("desa_justificant", { p_baixa: baixaId, p_justificant: justificantPath });
-      if (errJ) throw errJ;
-    }
-
     try {
-      await enviaCorreu(correu, adjunts);
+      await enviaCorreu(correu, [], dest);
     } catch (err) {
-      console.error("Error enviant el correu de baixa", baixaId, err);
+      console.error("Error enviant l'alta a Flota AXA", baixaId, err);
       if (err instanceof ErrorCorreu && err.incert) {
         revalidatePath("/admin/vehicles");
-        return { error: e.correuIncert };
+        return { error: t.vehicles.baixa.altaIncerta };
       }
-      await revertir(supabase, "descarta_baixa", { p_baixa: baixaId });
-      return { error: e.correu };
+      await revertir(supabase, "descarta_baixa_flota", { p_baixa: baixaId });
+      return { error: e.correuAlta };
     }
 
     // A partir d'aquí el correu ha sortit: mai es descarta la reserva.
+    const enviada = baixaId;
     baixaId = null;
-    try {
-      const { error: errC } = await supabase.rpc("confirma_baixa", {
-        p_baixa: String(reserva),
-        p_justificant: justificantPath,
-      });
-      if (errC) throw errC;
-    } catch (err) {
-      console.error("Correu de baixa enviat però no confirmat", reserva, err);
+    const { error: errM } = await supabase.rpc("marca_alta_flota", { p_baixa: enviada });
+    // estat_baixa: la baixa ja ha avançat (p. ex. ja s'ha enviat a la corredoria): l'alta ha sortit, és un èxit.
+    if (errM && !errM.message?.includes("estat_baixa")) {
+      console.error("Alta a Flota AXA enviada però no desada", enviada, errM);
       revalidatePath("/admin/vehicles");
-      return { error: e.correuEnviatSenseDesar };
+      return { error: t.vehicles.baixa.altaSenseDesar };
     }
   } catch (err) {
     // Errors abans d'enviar el correu: és segur desfer la reserva.
     console.error("Error a la baixa", err);
-    if (baixaId) await revertir(supabase, "descarta_baixa", { p_baixa: baixaId });
-    return { error: err instanceof ErrorCorreu ? e.correu : e.generic };
+    if (baixaId) await revertir(supabase, "descarta_baixa_flota", { p_baixa: baixaId });
+    return { error: err instanceof ErrorCorreu ? e.correuAlta : e.generic };
   }
 
   revalidatePath("/admin/vehicles");
-  return { ok: t.vehicles.baixa.ok };
+  return { ok: t.vehicles.baixa.okAlta };
+}
+
+/** Reenvia l'alta a Flota AXA d'una baixa 'esperant_flota' que no la té marcada (avís fallit o enviament incert). */
+export async function enviaAltaFlota(_prev: EstatAccio, formData: FormData): Promise<EstatAccio> {
+  if (!esAdmin(await obtenirUsuariActual())) return { error: e.permis };
+  const baixaId = String(formData.get("baixa") ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(baixaId)) return { error: e.noTrobat };
+
+  const supabase = await createClient();
+  try {
+    const { data: b, error: errB } = await supabase
+      .from("baixes")
+      .select("data_baixa, estat, vehicles_assegurats!inner(matricula, marca_model)")
+      .eq("id", baixaId)
+      .single<{ data_baixa: string; estat: string; vehicles_assegurats: { matricula: string; marca_model: string | null } }>();
+    if (errB) throw errB;
+    if (b.estat !== "esperant_flota") return { error: e.estatBaixa };
+
+    const config = configCorreu();
+    const dest = destinatarisProassa(config);
+    if (!dest) return { error: e.senseProassa };
+    const correu = correuAltaFlotaAxa({
+      matricula: b.vehicles_assegurats.matricula,
+      marcaModel: b.vehicles_assegurats.marca_model,
+      data: dataEnviament(b.data_baixa, avuiMadrid()),
+      signatura: config.signatura,
+    });
+    const vista = previsualitza(config, correu, dest);
+    if (calConfirmar(formData, vista)) return { previsualitzacio: vista };
+
+    try {
+      await enviaCorreu(correu, [], dest);
+    } catch (err) {
+      console.error("Error reenviant l'alta a Flota AXA", baixaId, err);
+      return { error: err instanceof ErrorCorreu && err.incert ? t.vehicles.baixa.altaIncerta : e.correuAlta };
+    }
+    const { error: errM } = await supabase.rpc("marca_alta_flota", { p_baixa: baixaId });
+    if (errM) {
+      console.error("Alta a Flota AXA enviada però no desada", baixaId, errM);
+      revalidatePath("/admin/vehicles");
+      return { error: t.vehicles.baixa.altaSenseDesar };
+    }
+  } catch (err) {
+    console.error("Error reenviant l'alta a Flota AXA", err);
+    return { error: err instanceof ErrorCorreu ? e.correuAlta : e.generic };
+  }
+  revalidatePath("/admin/vehicles");
+  return { ok: t.vehicles.baixa.okAlta };
 }
 
 /** Anul·la una baixa enviada (abans del dia de la baixa) i ho comunica a la Corredoria. */
@@ -298,24 +334,36 @@ export async function resolEnviament(_prev: EstatAccio, formData: FormData): Pro
   if (!parsed.success) return { error: e.dades };
   const { id, tipus, resultat } = parsed.data;
 
-  const crida =
-    tipus === "baixa"
-      ? resultat === "enviat"
-        ? { fn: "confirma_baixa", args: { p_baixa: id, p_justificant: null } }
-        : { fn: "descarta_baixa", args: { p_baixa: id } }
-      : resultat === "enviat"
-        ? { fn: "anula_baixa", args: { p_baixa: id } }
-        : { fn: "reverteix_anullacio", args: { p_baixa: id } };
-
+  let crida: { fn: string; args: Record<string, unknown> } | null = null;
   try {
     const supabase = await createClient();
+    if (tipus === "baixa" && resultat === "no_enviat") {
+      // Una baixa que venia d'una relació (flux Flota AXA) torna a esperar; la resta, com abans, es descarta.
+      const { data: b, error: errB } = await supabase
+        .from("baixes")
+        .select("justificant_tipus")
+        .eq("id", id)
+        .maybeSingle<{ justificant_tipus: string }>();
+      if (errB) throw errB;
+      crida =
+        b?.justificant_tipus === "relacio"
+          ? { fn: "torna_esperant_flota", args: { p_baixa: id } }
+          : { fn: "descarta_baixa", args: { p_baixa: id } };
+    } else {
+      crida =
+        tipus === "baixa"
+          ? { fn: "confirma_baixa", args: { p_baixa: id, p_justificant: null } }
+          : resultat === "enviat"
+            ? { fn: "anula_baixa", args: { p_baixa: id } }
+            : { fn: "reverteix_anullacio", args: { p_baixa: id } };
+    }
     const { error } = await supabase.rpc(crida.fn, crida.args);
     if (error) {
       console.error(`Error a ${crida.fn}`, error);
       return { error: missatgeErrorVehicles(error) };
     }
   } catch (err) {
-    console.error(`Error a ${crida.fn}`, err);
+    console.error(`Error a ${crida?.fn ?? "resolEnviament"}`, err);
     return { error: e.generic };
   }
 
@@ -351,103 +399,61 @@ export async function marcaAssegurat(_prev: EstatAccio, formData: FormData): Pro
   return { ok: pdf ? t.vehicles.assegurat.ok : t.vehicles.assegurat.okSensePolissa };
 }
 
-/** Previsualització del correu d'una baixa pendent: la BD porta una data ja passada a avui. */
-function vistaBaixaPendent(config: ReturnType<typeof configCorreu>, matricula: string, dataBaixa: string): Previsualitzacio {
-  const avui = avuiMadrid();
-  const data = dataBaixa < avui ? avui : dataBaixa;
-  return previsualitza(config, correuBaixa({ matricula, dataBaixa: data, signatura: config.signatura }), destinataris(config), [
-    `POL. ${matricula}.pdf`,
-  ]);
-}
-
 /**
- * Envia una baixa `pendent_polissa` amb la pòlissa ja desada al vehicle (dues fases):
- * activa → correu → confirma. Retorna {} si s'ha enviat i confirmat.
+ * Botó manual "Envia la baixa a la corredoria" d'una baixa 'esperant_flota' quan la relació vigent ja conté
+ * la matrícula (p. ex. la relació es va pujar abans de demanar la baixa). Amb previsualització.
  */
-async function enviaBaixaAmbPolissa(
-  supabase: Supabase,
-  b: { baixaId: string; matricula: string; dataBaixa: string; path: string; pdf: Uint8Array; signatura: string },
-): Promise<EstatAccio> {
-  // Si la data demanada ja ha passat, la BD la porta a avui.
-  const { data: dataFinal, error: errA } = await supabase.rpc("activa_baixa_pendent", { p_baixa: b.baixaId, p_polissa: b.path });
-  if (errA) {
-    console.error("Error activant la baixa pendent", errA);
-    return { error: missatgeErrorVehicles(errA) };
-  }
-  const dataBaixa = String(dataFinal ?? b.dataBaixa);
-
-  try {
-    await enviaCorreu(correuBaixa({ matricula: b.matricula, dataBaixa, signatura: b.signatura }), [
-      { nom: `POL. ${b.matricula}.pdf`, contingut: b.pdf, tipus: "application/pdf" },
-    ]);
-  } catch (err) {
-    console.error("Error enviant la baixa pendent", b.baixaId, err);
-    if (err instanceof ErrorCorreu && err.incert) {
-      revalidatePath("/admin/vehicles");
-      return { error: e.correuIncert };
-    }
-    await revertir(supabase, "descarta_baixa", { p_baixa: b.baixaId });
-    revalidatePath("/admin/vehicles");
-    return { error: e.correu };
-  }
-  try {
-    const { error: errC } = await supabase.rpc("confirma_baixa", { p_baixa: b.baixaId, p_justificant: b.path });
-    if (errC) throw errC;
-  } catch (err) {
-    console.error("Baixa pendent enviada però no confirmada", b.baixaId, err);
-    revalidatePath("/admin/vehicles");
-    return { error: e.correuEnviatSenseDesar };
-  }
-  return {};
-}
-
-/** Baixa demanada des d'un Avís sense pòlissa: Administració la puja i la baixa s'envia (dues fases). */
 export async function enviaBaixaPendent(_prev: EstatAccio, formData: FormData): Promise<EstatAccio> {
   if (!esAdmin(await obtenirUsuariActual())) return { error: e.permis };
   const baixaId = String(formData.get("baixa") ?? "");
-  const vehicleId = String(formData.get("vehicle") ?? "");
-  if (!/^[0-9a-f-]{36}$/i.test(baixaId) || !/^[0-9a-f-]{36}$/i.test(vehicleId)) return { error: e.noTrobat };
-  const pdf = await pdfDelFormulari(formData.get("polissa"));
-  if (pdf === null) return { error: e.polissa };
-  if (typeof pdf === "string") return { error: pdf };
+  if (!/^[0-9a-f-]{36}$/i.test(baixaId)) return { error: e.noTrobat };
 
   const supabase = await createClient();
-  const path = `polisses/${vehicleId}-${crypto.randomUUID()}.pdf`;
-  let baixa: { data_baixa: string; matricula: string };
   try {
-    const { data, error: errB } = await supabase
-      .from("baixes")
-      .select("data_baixa, estat, vehicles_assegurats!inner(id, matricula)")
-      .eq("id", baixaId)
-      .single<{ data_baixa: string; estat: string; vehicles_assegurats: { id: string; matricula: string } }>();
+    const [{ data: b, error: errB }, { data: relacio, error: errR }] = await Promise.all([
+      supabase
+        .from("baixes")
+        .select("id, data_baixa, estat, alta_flota_at, vehicles_assegurats!inner(matricula)")
+        .eq("id", baixaId)
+        .single<{ id: string; data_baixa: string; estat: string; alta_flota_at: string | null; vehicles_assegurats: { matricula: string } }>(),
+      supabase
+        .from("relacio_flota_vigent")
+        .select("fitxer, nom_fitxer, data_relacio, matricules")
+        .maybeSingle<{ fitxer: string; nom_fitxer: string; data_relacio: string; matricules: string[] }>(),
+    ]);
     if (errB) throw errB;
-    if (data.estat !== "pendent_polissa" || data.vehicles_assegurats.id !== vehicleId) return { error: e.estatBaixa };
-    baixa = { data_baixa: data.data_baixa, matricula: data.vehicles_assegurats.matricula };
+    if (errR) throw errR;
+    if (b.estat !== "esperant_flota") return { error: t.vehicles.baixa.jaEnCurs };
+    const baixa = { id: b.id, data_baixa: b.data_baixa, alta_flota_at: b.alta_flota_at, matricula: b.vehicles_assegurats.matricula };
+    // Mateixa regla que l'enviament automàtic: alta enviada i relació del dia de l'alta o posterior.
+    if (!relacio || baixesALaRelacio([baixa], relacio.matricules).length === 0 || !relacioVal(baixa, relacio.data_relacio)) {
+      return { error: t.vehicles.baixa.senseRelacio };
+    }
 
     const config = configCorreu();
-    const vista = vistaBaixaPendent(config, baixa.matricula, baixa.data_baixa);
+    const vista = previsualitza(
+      config,
+      correuBaixa({ matricula: baixa.matricula, dataBaixa: dataEnviament(baixa.data_baixa, avuiMadrid()), signatura: config.signatura }),
+      destinataris(config),
+      [relacio.nom_fitxer],
+    );
     if (calConfirmar(formData, vista)) return { previsualitzacio: vista };
-    await pujaPdf(path, pdf);
-    const { error: errP } = await supabase.rpc("desa_polissa", { p_vehicle: vehicleId, p_path: path });
-    if (errP) throw errP;
-    const r = await enviaBaixaAmbPolissa(supabase, {
-      baixaId,
-      matricula: baixa.matricula,
-      dataBaixa: baixa.data_baixa,
-      path,
-      pdf,
-      signatura: config.signatura,
-    });
-    if (r.error) return r;
+
+    const adjunt = { nom: relacio.nom_fitxer, contingut: await descarregaPdf(relacio.fitxer), tipus: mimeRelacio(relacio.fitxer) };
+    const r = await enviaBaixaAmbRelacio(supabase, baixa, relacio, adjunt, config.signatura);
+    revalidatePath("/admin/vehicles");
+    if (r.resultat === "fallida") return { error: e.correu };
+    if (r.resultat === "incerta") return { error: e.correuIncert };
+    if (r.resultat === "en_curs") return { error: t.vehicles.baixa.jaEnCurs };
   } catch (err) {
-    console.error("Error a la baixa pendent", err);
+    console.error("Error enviant la baixa a la corredoria", err);
     return { error: err instanceof ErrorCorreu ? e.correu : e.generic };
   }
   revalidatePath("/admin/vehicles");
   return { ok: t.vehicles.baixa.ok };
 }
 
-/** Anul·la una baixa pendent de pòlissa (encara no s'ha enviat res a la corredoria). */
+/** Anul·la una baixa que espera Flota AXA (encara no s'ha enviat res a la corredoria). */
 export async function cancelaBaixaPendent(_prev: EstatAccio, formData: FormData): Promise<EstatAccio> {
   if (!esAdmin(await obtenirUsuariActual())) return { error: e.permis };
   const baixaId = String(formData.get("baixa") ?? "");
@@ -467,16 +473,11 @@ export async function cancelaBaixaPendent(_prev: EstatAccio, formData: FormData)
   return { ok: t.vehicles.baixa.okCancelaPendent };
 }
 
-export type ResultatPolissaLot =
-  | { error: string }
-  | { ok: true; matricula: string; baixaEnviada: boolean }
-  /** El vehicle té una baixa pendent: cal confirmar el correu i tornar a cridar amb `empremta`. */
-  | { previsualitzacio: Previsualitzacio; matricula: string };
+export type ResultatPolissaLot = { error: string } | { ok: true; matricula: string };
 
 /**
  * Pujada massiva de pòlisses: un fitxer per crida (límit de mida de les Server Actions).
  * El vehicle arriba triat per la vista prèvia (matrícula del nom); si no, es busca al text del PDF.
- * Si el vehicle té una baixa pendent de pòlissa, s'envia a la corredoria.
  */
 export async function desaPolissaLot(formData: FormData): Promise<ResultatPolissaLot> {
   if (!esAdmin(await obtenirUsuariActual())) return { error: e.permis };
@@ -512,20 +513,6 @@ export async function desaPolissaLot(formData: FormData): Promise<ResultatPoliss
       if (exclosos.includes(vehicle.id)) return { error: t.vehicles.polisses.duplicat(vehicle.matricula) };
     }
 
-    const { data: pendent, error: errB } = await supabase
-      .from("baixes")
-      .select("id, data_baixa")
-      .eq("vehicle_id", vehicle.id)
-      .eq("estat", "pendent_polissa")
-      .maybeSingle<{ id: string; data_baixa: string }>();
-    if (errB) throw errB;
-    // Si cal enviar la baixa, que falli abans de pujar res si el correu no està configurat.
-    const config = pendent ? configCorreu() : null;
-    if (pendent && config) {
-      const vista = vistaBaixaPendent(config, vehicle.matricula, pendent.data_baixa);
-      if (calConfirmar(formData, vista)) return { previsualitzacio: vista, matricula: vehicle.matricula };
-    }
-
     const path = `polisses/${vehicle.id}-${crypto.randomUUID()}.pdf`;
     await pujaPdf(path, pdf);
     const { error: errP } = await supabase.rpc("desa_polissa", { p_vehicle: vehicle.id, p_path: path });
@@ -533,22 +520,10 @@ export async function desaPolissaLot(formData: FormData): Promise<ResultatPoliss
       await esborraPdf(path);
       throw errP;
     }
-
-    if (pendent && config) {
-      const r = await enviaBaixaAmbPolissa(supabase, {
-        baixaId: pendent.id,
-        matricula: vehicle.matricula,
-        dataBaixa: pendent.data_baixa,
-        path,
-        pdf,
-        signatura: config.signatura,
-      });
-      if (r.error) return { error: `${vehicle.matricula}: ${r.error}` };
-    }
-    return { ok: true, matricula: vehicle.matricula, baixaEnviada: !!pendent };
+    return { ok: true, matricula: vehicle.matricula };
   } catch (err) {
     console.error("Error desant la pòlissa", err);
-    return { error: err instanceof ErrorCorreu ? e.correu : e.generic };
+    return { error: e.generic };
   }
 }
 

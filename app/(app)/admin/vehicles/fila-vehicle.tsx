@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { t } from "@/lib/textos";
 import { classificaVehicle, type EstatClassificacio } from "./actions";
-import { BotoAnula, FormulariAssegurat, FormulariBaixa, FormulariBaixaPendent, PendentConfirmar } from "./formulari-baixa";
+import { BotoAnula, FormulariAssegurat, FormulariBaixa, FormulariEsperantFlota, PendentConfirmar } from "./formulari-baixa";
 import { MOTIUS } from "./regles";
 
 export type VehicleFila = {
@@ -35,8 +35,12 @@ type Props = {
   /** Baixa en curs del vehicle, si n'hi ha. `recent` = canvi de fa menys de 2 minuts. */
   baixa: {
     id: string;
-    estat: "pendent_polissa" | "enviant" | "enviada" | "anullant";
+    estat: "esperant_flota" | "enviant" | "enviada" | "anullant";
     data_baixa: string;
+    /** Quan es va enviar l'alta a Flota AXA (ISO), o null si no consta. */
+    alta_flota_at: string | null;
+    /** La relació vigent ja conté la matrícula. */
+    relacio_hi_es: boolean;
     extorn_esperat: number | null;
     /** Extorn liquidat per la Corredoria (FR-24); `liquidada_at` nul si encara no quadra. */
     extorn_liquidat: number | null;
@@ -99,10 +103,15 @@ export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda
         </p>
       )}
 
-      {baixa?.estat === "pendent_polissa" && (
-        <FormulariBaixaPendent baixaId={baixa.id} vehicleId={v.id} dataBaixa={data(baixa.data_baixa)} />
+      {baixa?.estat === "esperant_flota" && (
+        <FormulariEsperantFlota
+          baixaId={baixa.id}
+          dataBaixa={data(baixa.data_baixa)}
+          altaFlota={baixa.alta_flota_at ? dataHoraCurta.format(new Date(baixa.alta_flota_at)) : null}
+          relacioHiEs={baixa.relacio_hi_es}
+        />
       )}
-      {baixa && baixa.estat !== "enviada" && baixa.estat !== "pendent_polissa" &&
+      {baixa && baixa.estat !== "enviada" && baixa.estat !== "esperant_flota" &&
         (baixa.recent ? (
           <p className="text-sm text-gray-600">{tv.baixa.enviantAra}</p>
         ) : (
@@ -110,7 +119,7 @@ export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda
         ))}
       {v.estat === "enviat" && <FormulariAssegurat vehicleId={v.id} />}
       {v.estat === "assegurat" && !baixa && (
-        <FormulariBaixa vehicleId={v.id} avui={avui} tePolissa={tePolissa} />
+        <FormulariBaixa vehicleId={v.id} avui={avui} />
       )}
       {baixa && baixa.estat === "enviada" && (v.estat === "baixa_enviada" || v.estat === "donat_de_baixa") && (
         <div className="space-y-2 rounded-md bg-gray-50 p-3 text-sm text-gray-700">

@@ -13,6 +13,7 @@ const baixa = (p: Partial<Fonts["baixes"][number]>): Fonts["baixes"][number] => 
   extorn_liquidat: null,
   liquidada_at: null,
   reclamada_at: null,
+  alta_flota_at: null,
   created_at: fa(1000),
   updated_at: fa(1000),
   matricula: "1111AAA",
@@ -42,9 +43,17 @@ describe("construeixIncidencies", () => {
     expect(construeixIncidencies({ ...buit, avisos: [av("a1", 900), av("a2", 100)] }, ARA)).toMatchObject([{ avisId: "a2" }]);
   });
 
-  it("baixa pendent de pòlissa, amb enllaç a Vehicles", () => {
-    const r = construeixIncidencies({ ...buit, baixes: [baixa({ estat: "pendent_polissa" })] }, ARA);
-    expect(r).toMatchObject([{ tipus: "baixa_pendent_polissa", enllac: "/admin/vehicles?veure=tots" }]);
+  it("baixa esperant Flota AXA sense alta enviada, amb enllaç a Vehicles", () => {
+    const r = construeixIncidencies({ ...buit, baixes: [baixa({ estat: "esperant_flota" })] }, ARA);
+    expect(r).toMatchObject([{ tipus: "baixa_esperant_flota", enllac: "/admin/vehicles?veure=tots", data: fa(1000) }]);
+  });
+
+  it("baixa esperant Flota AXA amb l'alta enviada: només és incidència passats 15 dies", () => {
+    const dies = (d: number) => fa(d * 24 * 60);
+    expect(construeixIncidencies({ ...buit, baixes: [baixa({ estat: "esperant_flota", alta_flota_at: dies(14) })] }, ARA)).toEqual([]);
+    expect(
+      construeixIncidencies({ ...buit, baixes: [baixa({ estat: "esperant_flota", alta_flota_at: dies(16) })] }, ARA),
+    ).toMatchObject([{ tipus: "baixa_esperant_flota", data: dies(16) }]);
   });
 
   it("baixa fallida només si és la darrera del vehicle i continua assegurat", () => {
@@ -89,12 +98,12 @@ describe("construeixIncidencies", () => {
       {
         ...buit,
         darrerFlota: { estat: "fallit", created_at: fa(100) },
-        baixes: [baixa({ estat: "pendent_polissa", created_at: fa(9000) })],
+        baixes: [baixa({ estat: "esperant_flota", created_at: fa(9000) })],
         altesEnviant: [{ id: "v2", matricula: "2222BBB", updated_at: fa(500) }],
       },
       ARA,
     );
-    expect(r.map((i) => i.tipus)).toEqual(["baixa_pendent_polissa", "alta_incerta", "flota_fallida"]);
+    expect(r.map((i) => i.tipus)).toEqual(["baixa_esperant_flota", "alta_incerta", "flota_fallida"]);
   });
 });
 
