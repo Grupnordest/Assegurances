@@ -47,6 +47,14 @@ export const t = {
     altes: "Demanar alta",
     validar: "Pendents de validar",
     sortir: "Surt",
+    titol: "Menú",
+    obrirMenu: "Obre el menú",
+    tancarMenu: "Tanca el menú",
+    grups: {
+      feina: "Feina diària",
+      seguiment: "Seguiment",
+      administracio: "Administració",
+    },
   },
   altes: {
     titol: "Demanar l'alta d'un vehicle",

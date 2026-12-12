@@ -45,19 +45,27 @@ export default async function IniciPage() {
   const limitAssessor = teLimitAssessor(usuari.carrec, usuari.rols);
 
   return (
-    <section className="space-y-4">
-      <h1 className="text-2xl font-semibold">{t.inici.hola(usuari.nom)}</h1>
+    <section className="space-y-6">
+      <header className="space-y-1">
+        <h1 className="text-2xl font-semibold sm:text-3xl">{t.inici.hola(usuari.nom)}</h1>
+        {usuari.centre && <p className="text-sm text-gray-600">{usuari.centre.nom}</p>}
+      </header>
 
       <Consulta />
 
-      <div className="space-y-3 rounded-md border bg-white p-4">
-        <p className="font-medium">Els meus avisos</p>
+      <div className="space-y-4 rounded-lg border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
+        <h2 className="flex items-center gap-2 text-lg">
+          Els meus avisos
+          {avisos.length > 0 && (
+            <span className="rounded-full bg-cn-vermell-foc px-2 py-0.5 text-xs font-medium text-white">{avisos.length}</span>
+          )}
+        </h2>
         {avisos.length === 0 ? (
-          <p className="text-sm text-gray-600">No tens cap avís pendent.</p>
+          <p className="rounded-md bg-gray-50 px-4 py-3 text-sm text-gray-600">No tens cap avís pendent. Tot al dia.</p>
         ) : (
           <ul className="space-y-4">
             {avisos.map((a) => (
-              <li key={a.id} className="space-y-2 border-t pt-3">
+              <li key={a.id} className="space-y-2 border-t border-gray-200 pt-4">
                 <p>
                   <span className="font-semibold">{a.vehicles_assegurats.matricula}</span>{" "}
                   <span className="text-gray-700">{a.vehicles_assegurats.marca_model}</span>
@@ -80,17 +88,6 @@ export default async function IniciPage() {
         )}
         {esAdmin(usuari) && <BotoRevisa />}
       </div>
-
-      <dl className="space-y-2 rounded-md border bg-white p-4">
-        <div>
-          <dt className="text-sm text-gray-500">{t.inici.centre}</dt>
-          <dd>{usuari.centre?.nom ?? t.inici.senseCentre}</dd>
-        </div>
-        <div>
-          <dt className="text-sm text-gray-500">{t.inici.rols}</dt>
-          <dd>{usuari.rols.length ? usuari.rols.map((r) => t.rols[r]).join(", ") : t.inici.senseRols}</dd>
-        </div>
-      </dl>
     </section>
   );
 }

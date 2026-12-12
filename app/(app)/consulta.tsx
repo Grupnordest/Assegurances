@@ -18,9 +18,9 @@ export default function Consulta() {
   }
 
   return (
-    <div className="space-y-3 rounded-md border bg-white p-4">
+    <div className="space-y-3 rounded-lg border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
       <form onSubmit={cerca} className="space-y-2">
-        <label htmlFor="consulta-matricula" className="block font-medium">
+        <label htmlFor="consulta-matricula" className="block text-lg font-medium">
           {c.titol}
         </label>
         <div className="flex gap-2">
@@ -44,7 +44,7 @@ export default function Consulta() {
             {resultat.error}
           </p>
         ) : (
-          <div aria-live="polite" className="space-y-1 border-t pt-3">
+          <div aria-live="polite" className="space-y-1 border-t border-gray-200 pt-3">
             <p className={resultat.assegurat ? "font-semibold text-green-800" : "font-semibold text-red-700"}>
               {resultat.matricula}: {resultat.titol}
             </p>
