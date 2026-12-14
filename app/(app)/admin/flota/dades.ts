@@ -4,8 +4,8 @@ import type { createClient } from "@/lib/supabase/server";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-export type Categoria = "immobilitzats" | "pendents_facturar" | "campers";
-export const CATEGORIES: Categoria[] = ["immobilitzats", "pendents_facturar", "campers"];
+export type Categoria = "pendents_facturar" | "campers";
+export const CATEGORIES: Categoria[] = ["pendents_facturar", "campers"];
 
 export type Llista = { categoria: Categoria; nom_fitxer: string; vehicles: VehicleFlota[]; updated_at: string };
 export type Enviament = {

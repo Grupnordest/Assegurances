@@ -39,7 +39,7 @@ function missatgeBd(err: { code?: string; message?: string }): string {
   return e.generic;
 }
 
-/** Puja o substitueix una llista addicional (immobilitzats, pendents de facturar o campers). */
+/** Puja o substitueix una llista addicional (pendents de facturar o campers). */
 export async function pujaLlista(_prev: EstatAccio, formData: FormData): Promise<EstatAccio> {
   if (!esAdmin(await obtenirUsuariActual())) return { error: e.permis };
   const categoria = formData.get("categoria") as Categoria;
@@ -69,7 +69,7 @@ export async function pujaLlista(_prev: EstatAccio, formData: FormData): Promise
   return { ok: t.flota.llistes.ok(r.vehicles.length) };
 }
 
-/** Buida una llista addicional (p. ex. ja no queda cap immobilitzat). */
+/** Buida una llista addicional (p. ex. ja no queda cap VO pendent de facturar). */
 export async function buidaLlista(_prev: EstatAccio, formData: FormData): Promise<EstatAccio> {
   if (!esAdmin(await obtenirUsuariActual())) return { error: e.permis };
   const categoria = formData.get("categoria") as Categoria;
