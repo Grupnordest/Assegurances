@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { t } from "@/lib/textos";
 import { useConfirmaCorreu } from "../../dialeg-correu";
 import { buidaLlista, enviaProassa, pujaLlista, registraInicial, resolEnviamentFlota, type EstatAccio } from "./actions";
+import type { Categoria } from "./dades";
 
 const boto = "min-h-11 rounded-md px-4 font-medium disabled:opacity-60";
 const MIDA = 2.5 * 1024 * 1024;
@@ -34,7 +35,7 @@ function InputExcel({ onMida }: { onMida: (massa: boolean) => void }) {
 }
 
 /** Pujar o substituir una llista addicional. */
-export function FormulariLlista({ categoria, teLlista }: { categoria: "immobilitzats" | "campers"; teLlista: boolean }) {
+export function FormulariLlista({ categoria, teLlista }: { categoria: Categoria; teLlista: boolean }) {
   const [estat, accio, pendent] = useActionState<EstatAccio, FormData>(pujaLlista, {});
   const [estatB, accioB, pendentB] = useActionState<EstatAccio, FormData>(buidaLlista, {});
   const [massa, setMassa] = useState(false);

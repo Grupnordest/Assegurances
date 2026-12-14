@@ -146,13 +146,14 @@ export const t = {
   },
   flota: {
     titol: "Vehicles flota (Flota VO)",
-    intro: "Llista de vehicles de la pòlissa Flota VO (AXA 6897837) que s'envia a Proassa: Estoc de Spiga + immobilitzats i VO pendents de facturar + campers.",
+    intro: "Llista de vehicles de la pòlissa Flota VO (AXA 6897837) que s'envia a Proassa: Estoc de Spiga + immobilitzats + VO pendents de facturar + campers.",
     estoc: (data: string, n: number) => `Estoc de Spiga del ${data}: ${n} vehicles.`,
     senseEstoc: "Encara no hi ha cap Estoc carregat. Puja'l a la pantalla Estoc.",
     llistes: {
       titol: "Llistes addicionals",
       ajuda: "Excel amb el format de Proassa (pòlissa, marca, tipus, matrícula). Es recorda fins que en pugis una de nova.",
-      immobilitzats: "Immobilitzats i VO pendents de facturar",
+      immobilitzats: "Immobilitzats",
+      pendents_facturar: "VO pendents de facturar",
       campers: "Campers",
       cap: "Encara no s'ha pujat.",
       resum: (n: number, fitxer: string, quan: string) => `${n} vehicles · ${fitxer} · ${quan}`,
@@ -171,7 +172,7 @@ export const t = {
     previa: {
       titol: "Vista prèvia de l'enviament",
       duplicatsTitol: (n: number) => `Atenció: ${n} matrícules surten a més d'un fitxer (s'envien un sol cop)`,
-      fonts: { estoc: "Estoc de Spiga", immobilitzats: "Immobilitzats i VO pendents", campers: "Campers" } as Record<string, string>,
+      fonts: { estoc: "Estoc de Spiga", immobilitzats: "Immobilitzats", pendents_facturar: "VO pendents de facturar", campers: "Campers" } as Record<string, string>,
       total: (n: number) => `${n} vehicles a enviar`,
       respecteA: (data: string, n: number) => `Canvis respecte a l'últim enviament (${data}, ${n} vehicles):`,
       altes: (n: number) => `Altes (${n})`,

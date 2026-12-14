@@ -107,7 +107,7 @@ export function llistaPerProassa(vehicles: VehicleFlota[], ambMasnou: Iterable<s
   return uneixLlistes([MATRICULA_FIXA], vehicles.filter((v) => !fora.has(v.matricula)).map(corregeixMarca));
 }
 
-/** Matrícules que surten a més d'una font (Estoc, immobilitzats, campers), amb els noms de les fonts. */
+/** Matrícules que surten a més d'una font (Estoc, immobilitzats, pendents de facturar, campers), amb els noms de les fonts. */
 export function duplicats(fonts: { nom: string; vehicles: VehicleFlota[] }[]): { matricula: string; fonts: string[] }[] {
   const m = new Map<string, string[]>();
   for (const f of fonts) for (const v of new Set(f.vehicles.map((x) => x.matricula))) m.set(v, [...(m.get(v) ?? []), f.nom]);

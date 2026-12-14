@@ -39,7 +39,7 @@ function missatgeBd(err: { code?: string; message?: string }): string {
   return e.generic;
 }
 
-/** Puja o substitueix una llista addicional (immobilitzats o campers). */
+/** Puja o substitueix una llista addicional (immobilitzats, pendents de facturar o campers). */
 export async function pujaLlista(_prev: EstatAccio, formData: FormData): Promise<EstatAccio> {
   if (!esAdmin(await obtenirUsuariActual())) return { error: e.permis };
   const categoria = formData.get("categoria") as Categoria;
