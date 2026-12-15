@@ -58,6 +58,7 @@ export const t = {
   },
   altes: {
     titol: "Demanar l'alta d'un vehicle",
+    senseMotius: "El teu càrrec no permet demanar altes. Si cal, parla amb Administració.",
     cerca: {
       etiqueta: "Matrícula",
       boto: "Busca",
@@ -95,6 +96,7 @@ export const t = {
       motiu: "Tria el Motiu.",
       data: "La data d'alta ha de ser avui o més endavant.",
       dataPrevista: "La data prevista de baixa ha de ser posterior a la d'alta.",
+      motiuNoPermes: "No pots demanar l'alta amb aquest Motiu.",
       limitAssessor: "Com a Assessor de venda has d'indicar la data de baixa (com a molt 7 dies).",
       limitAssessorMax: (max: string) =>
         `Com a Assessor de venda has d'indicar la data de baixa (com a molt 7 dies): com a molt el ${max}.`,

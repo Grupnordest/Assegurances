@@ -1,6 +1,7 @@
 /** Regles pures del circuit d'altes (PRD FR-5, FR-6). */
 import { z } from "zod";
 import type { Rol } from "../acces";
+import type { Carrec } from "../carrecs";
 
 export const MOTIUS_ALTA = ["vs", "prova", "client", "demo", "familia", "personal"] as const;
 export type MotiuAlta = (typeof MOTIUS_ALTA)[number];
@@ -20,6 +21,28 @@ export function rolValidador(motiu: MotiuAlta): Rol {
   // Família i Personal empresa: només Administració (decisió de l'usuari, 2026-12-04).
   if (motiu === "familia" || motiu === "personal") return "administracio";
   return "validador";
+}
+
+/** Motius que pot triar cada càrrec en sol·licitar una alta (decisió de l'usuari, 2026-12-15). "altres" i sense càrrec: cap. */
+const MOTIUS_PER_CARREC: Record<Carrec, readonly MotiuAlta[]> = {
+  assessor_venda_vn: ["client", "prova"],
+  assessor_venda_vo: ["client", "prova"],
+  assessor_taller: ["client"],
+  cap_taller: ["client"],
+  cap_vendes_vn: ["demo", "client", "prova"],
+  cap_vendes_vo: ["demo", "client", "prova"],
+  administracio: MOTIUS_ALTA,
+  direccio: MOTIUS_ALTA,
+  altres: [],
+};
+/** El rol Cap de postvenda afegeix aquests motius als del càrrec. */
+const MOTIUS_CAP_POSTVENDA: readonly MotiuAlta[] = ["vs", "client", "prova"];
+
+/** Motius d'alta permesos a l'usuari, en l'ordre de MOTIUS_ALTA. */
+export function motiusPermesos(carrec: Carrec | null | undefined, rols: Rol[]): MotiuAlta[] {
+  const permesos = new Set<MotiuAlta>(carrec ? MOTIUS_PER_CARREC[carrec] : []);
+  if (rols.includes("cap_postvenda")) MOTIUS_CAP_POSTVENDA.forEach((m) => permesos.add(m));
+  return MOTIUS_ALTA.filter((m) => permesos.has(m));
 }
 
 export function potValidar(rols: Rol[], motiu: MotiuAlta): boolean {

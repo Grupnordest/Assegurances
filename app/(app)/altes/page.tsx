@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { t } from "@/lib/textos";
 import { exigeixUsuariActiu } from "@/lib/usuari-actual";
 import { esAssessorVenda } from "@/lib/carrecs";
+import { motiusPermesos } from "@/lib/altes/regles";
 import FormulariAlta from "./formulari-alta";
 
 // L'enviament dels avisos (Graph) pot trigar.
@@ -33,16 +34,22 @@ export default async function AltesPage() {
   if (errC) throw errC;
   if (errM) throw errM;
   const ta = t.altes;
+  const motius = motiusPermesos(usuari.carrec, usuari.rols);
 
   return (
     <section className="space-y-4">
       <h1 className="text-2xl font-semibold">{ta.titol}</h1>
-      <FormulariAlta
-        centres={centres}
-        centreDefecte={usuari.centre?.id ?? null}
-        avui={avuiMadrid()}
-        assessor={esAssessorVenda(usuari.carrec)}
-      />
+      {motius.length === 0 ? (
+        <p className="rounded-md border bg-white p-4 text-sm text-gray-700">{ta.senseMotius}</p>
+      ) : (
+        <FormulariAlta
+          centres={centres}
+          centreDefecte={usuari.centre?.id ?? null}
+          avui={avuiMadrid()}
+          assessor={esAssessorVenda(usuari.carrec)}
+          motius={motius}
+        />
+      )}
 
       <div className="space-y-2 rounded-md border bg-white p-4">
         <p className="font-medium">{ta.meves}</p>

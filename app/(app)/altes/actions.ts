@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { correusAmbRol, enviaAvis } from "@/lib/altes/avisos";
 import { MIME_ADJUNT, tipusAdjunt } from "@/lib/altes/fitxers";
-import { altaSchema, FOTOS, MIDA_FITXER, MIDA_TOTAL_ADJUNTS, rolValidador } from "@/lib/altes/regles";
+import { altaSchema, FOTOS, MIDA_FITXER, MIDA_TOTAL_ADJUNTS, motiusPermesos, rolValidador } from "@/lib/altes/regles";
 import { dataMaximaAssessor, errorLimitAssessor, esAssessorVenda } from "@/lib/carrecs";
 import { avisFaltenDocuments, avisSollicitudAlta, dataCurta } from "@/lib/correu/plantilles";
 import { descarregaPdf, esborraPdf, pujaPdf } from "@/lib/documents";
@@ -76,6 +76,7 @@ async function fitxer(valor: FormDataEntryValue | null, nomesImatge: boolean) {
 function missatgeBd(err: { code?: string; message?: string }, dataAlta: string): string {
   const m = err.message ?? "";
   if (err.code === "42501") return e.permis;
+  if (m.includes("motiu_no_permes")) return e.motiuNoPermes;
   if (m.includes("limit_assessor")) return e.limitAssessorMax(dataCurta(dataMaximaAssessor(dataAlta)));
   if (m.includes("fora_estoc")) return e.foraEstoc;
   if (m.includes("ja_assegurat") || err.code === "23505") return e.jaAssegurat;
@@ -102,6 +103,7 @@ export async function creaAlta(_prev: EstatAlta, formData: FormData): Promise<Es
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? e.generic };
   const d = parsed.data;
+  if (!motiusPermesos(usuari.carrec, usuari.rols).includes(d.motiu)) return { error: e.motiuNoPermes };
   // Assessor de venda: data prevista obligatòria i com a molt alta + 7 dies (l'RPC ho torna a comprovar).
   if (esAssessorVenda(usuari.carrec)) {
     const limit = errorLimitAssessor(d.dataAlta, d.dataPrevista);

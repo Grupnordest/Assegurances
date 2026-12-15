@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tipusAdjunt } from "./fitxers";
-import { altaSchema, esValidadorDeQualsevol, potValidar, rolValidador } from "./regles";
+import { altaSchema, esValidadorDeQualsevol, MOTIUS_ALTA, motiusPermesos, potValidar, rolValidador } from "./regles";
 
 const M = { matricula: "m", motiu: "mo", data: "d", dataPrevista: "dp", centre: "c", cobertura: "co" };
 const base = {
@@ -61,5 +61,33 @@ describe("tipusAdjunt", () => {
     expect(tipusAdjunt(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d]))).toBe("png");
     expect(tipusAdjunt(new TextEncoder().encode("%PDF-1.7"))).toBe("pdf");
     expect(tipusAdjunt(new TextEncoder().encode("hola"))).toBeNull();
+  });
+});
+
+describe("motiusPermesos", () => {
+  it("Assessors de venda VN i VO: client i prova", () => {
+    expect(motiusPermesos("assessor_venda_vn", ["sollicitant"])).toEqual(["prova", "client"]);
+    expect(motiusPermesos("assessor_venda_vo", ["sollicitant"])).toEqual(["prova", "client"]);
+  });
+  it("Postvenda: només client", () => {
+    expect(motiusPermesos("assessor_taller", ["sollicitant"])).toEqual(["client"]);
+    expect(motiusPermesos("cap_taller", [])).toEqual(["client"]);
+  });
+  it("Caps de vendes VN i VO: demo, client i prova", () => {
+    expect(motiusPermesos("cap_vendes_vn", ["validador"])).toEqual(["prova", "client", "demo"]);
+    expect(motiusPermesos("cap_vendes_vo", [])).toEqual(["prova", "client", "demo"]);
+  });
+  it("rol Cap de postvenda: vs, client i prova, sumats al càrrec", () => {
+    expect(motiusPermesos("cap_taller", ["cap_postvenda"])).toEqual(["vs", "prova", "client"]);
+    expect(motiusPermesos(null, ["cap_postvenda"])).toEqual(["vs", "prova", "client"]);
+    expect(motiusPermesos("cap_vendes_vn", ["cap_postvenda"])).toEqual(["vs", "prova", "client", "demo"]);
+  });
+  it("Administració i Direcció: tots", () => {
+    expect(motiusPermesos("administracio", [])).toEqual([...MOTIUS_ALTA]);
+    expect(motiusPermesos("direccio", [])).toEqual([...MOTIUS_ALTA]);
+  });
+  it("Altres i sense càrrec: cap", () => {
+    expect(motiusPermesos("altres", ["sollicitant"])).toEqual([]);
+    expect(motiusPermesos(null, ["sollicitant", "administracio"])).toEqual([]);
   });
 });

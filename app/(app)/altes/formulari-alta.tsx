@@ -2,7 +2,7 @@
 
 import { startTransition, useActionState, useState } from "react";
 import { dataMaximaAssessor } from "@/lib/carrecs";
-import { COBERTURES, FOTOS, MIDA_TOTAL_ADJUNTS, MOTIUS_ALTA } from "@/lib/altes/regles";
+import { COBERTURES, FOTOS, MIDA_TOTAL_ADJUNTS, type MotiuAlta } from "@/lib/altes/regles";
 import { redueixImatge } from "@/lib/imatges";
 import { t } from "@/lib/textos";
 import { cercaMatricula, creaAlta, type EstatAlta, type ResultatCerca } from "./actions";
@@ -18,12 +18,15 @@ export default function FormulariAlta({
   centreDefecte,
   avui,
   assessor,
+  motius,
 }: {
   centres: { id: number; nom: string }[];
   centreDefecte: number | null;
   avui: string;
   /** Assessor de venda: data prevista obligatòria, com a molt alta + 7 dies. */
   assessor: boolean;
+  /** Motius que l'usuari pot triar segons el càrrec i els rols. */
+  motius: MotiuAlta[];
 }) {
   const [dataAlta, setDataAlta] = useState(avui);
   const [text, setText] = useState("");
@@ -124,7 +127,7 @@ export default function FormulariAlta({
                 <option value="" disabled>
                   {t.vehicles.senseMotiu}
                 </option>
-                {MOTIUS_ALTA.map((m) => (
+                {motius.map((m) => (
                   <option key={m} value={m}>
                     {t.vehicles.motius[m]}
                   </option>
