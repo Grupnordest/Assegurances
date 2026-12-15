@@ -92,14 +92,26 @@ export function FormulariInicial() {
 export function BotoEnvia({ total, altes, baixes, desactivat }: { total: number; altes: number; baixes: number; desactivat: boolean }) {
   const [estat, accio, pendent] = useActionState<EstatAccio, FormData>(enviaProassa, {});
   const { formRef, camp, dialeg } = useConfirmaCorreu(estat.previsualitzacio);
+  // Primer es genera i es revisa l'Excel; fins aleshores no es pot enviar.
+  const [revisat, setRevisat] = useState(false);
   return (
     <form ref={formRef} action={accio} className="space-y-2">
       {camp}
       {dialeg}
+      <div className="flex flex-wrap items-center gap-3">
+        {desactivat ? (
+          <span className={`${boto} inline-flex items-center border bg-white opacity-60`}>{"1. Genera l'Excel per a Proassa"}</span>
+        ) : (
+          <a href="/admin/flota/excel" onClick={() => setRevisat(true)} className={`${boto} inline-flex items-center border bg-white`}>
+            {"1. Genera l'Excel per a Proassa"}
+          </a>
+        )}
+        {!revisat && !desactivat && <span className="text-sm text-gray-600">{"Revisa l'Excel abans d'enviar-lo."}</span>}
+      </div>
       <input type="hidden" name="total" value={total} />
       <input type="hidden" name="altes" value={altes} />
       <input type="hidden" name="baixes" value={baixes} />
-      <button type="submit" disabled={pendent || desactivat} className={`${boto} bg-blue-700 text-white`}>
+      <button type="submit" disabled={pendent || desactivat || !revisat} className={`${boto} bg-blue-700 text-white`}>
         {pendent ? tf.previa.enviant : tf.previa.boto}
       </button>
       <Missatges estat={estat} pendent={pendent} />

@@ -2,7 +2,7 @@ import { t } from "@/lib/textos";
 import { esValidadorDeQualsevol } from "@/lib/altes/regles";
 import { compta } from "@/lib/incidencies/llista";
 import { createClient } from "@/lib/supabase/server";
-import { esAdmin, exigeixUsuariActiu } from "@/lib/usuari-actual";
+import { esAdmin, exigeixUsuariActiu, potConsultarVehicles } from "@/lib/usuari-actual";
 import Navegacio, { type GrupMenu } from "./navegacio";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -19,6 +19,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         { href: "/", text: t.menu.inici, icona: "inici" },
         { href: "/altes", text: t.menu.altes, icona: "altes" },
         ...(esValidadorDeQualsevol(usuari.rols) ? [{ href: "/validar", text: t.menu.validar, icona: "validar" as const }] : []),
+        ...(usuari.rols.includes("validador") ? [{ href: "/els-meus-vehicles", text: t.menu.elsMeusVehicles, icona: "vehicles" as const }] : []),
       ],
     },
     {
@@ -38,7 +39,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             { href: "/admin/estoc", text: t.menu.estoc, icona: "estoc" },
             { href: "/admin/usuaris", text: t.menu.usuaris, icona: "usuaris" },
           ]
-        : [],
+        : potConsultarVehicles(usuari)
+          ? [{ href: "/admin/vehicles", text: t.menu.vehicles, icona: "vehicles" as const }]
+          : [],
     },
   ].filter((g) => g.items.length > 0) as GrupMenu[];
 

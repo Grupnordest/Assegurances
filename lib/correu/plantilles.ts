@@ -1,5 +1,7 @@
 /** Correus a la Corredoria (PRD FR-9 i anul·lació de FR-11). Format del que envia avui Administració. */
 
+import { marcaModelPerCorredoria } from "@/lib/flota/autocaravana";
+
 export type Correu = { assumpte: string; cos: string };
 
 /** "YYYY-MM-DD" → "dd/mm/aaaa" */
@@ -31,7 +33,7 @@ export function correuAltaFlotaAxa(p: { matricula: string; marcaModel: string | 
       "Buenos días,",
       "",
       "Os pedimos el alta en la póliza Flota VO del vehículo:",
-      ...(p.marcaModel ? [p.marcaModel.toUpperCase()] : []),
+      ...(p.marcaModel ? [marcaModelPerCorredoria(p.marcaModel)!.toUpperCase()] : []),
       `Matrícula: ${p.matricula} · Fecha de alta: ${dataCurta(p.data)}`,
       "",
       "Saludos,",
@@ -85,7 +87,7 @@ export function correuAlta(p: {
       "Bon dia,",
       "",
       `Sol·licitem una alta a la flota ${p.cobertura === "tot_risc" ? "tot risc + fq 300 €" : "a tercers"}`,
-      (p.marcaModel ?? "").toUpperCase(),
+      (marcaModelPerCorredoria(p.marcaModel) ?? "").toUpperCase(),
       (p.color ?? "").toUpperCase(),
       `Matrícula: ${p.matricula} · Data d'alta: ${dataCurta(p.dataAlta)}`,
       ...(p.vin ? [`Bastidor: ${p.vin}`] : []),

@@ -1,0 +1,102 @@
+import { redirect } from "next/navigation";
+import { avuiMadrid } from "@/lib/dies-laborables";
+import { situacioVehicle, type Sollicitud } from "@/lib/sollicituds-baixa/regles";
+import { createClient } from "@/lib/supabase/server";
+import { t } from "@/lib/textos";
+import { exigeixUsuariActiu } from "@/lib/usuari-actual";
+import { BotoRetira, FormulariSollicitud } from "./formularis";
+
+type Vehicle = {
+  id: string;
+  matricula: string;
+  marca_model: string | null;
+  estat: keyof typeof t.vehicles.estats;
+  data_prevista_baixa: string | null;
+};
+
+const dataCurta = (d: string | null) => (d ? d.split("-").reverse().join("/") : "—");
+
+export default async function ElsMeusVehiclesPage() {
+  const usuari = await exigeixUsuariActiu();
+  if (!usuari.rols.includes("validador")) redirect("/");
+  const supabase = await createClient();
+  const tm = t.elsMeusVehicles;
+
+  const { data: vehicles, error } = await supabase
+    .from("vehicles_assegurats")
+    .select("id, matricula, marca_model, estat, data_prevista_baixa")
+    .eq("responsable_id", usuari.id)
+    .not("estat", "in", "(rebutjat,tancat,donat_de_baixa)")
+    .order("matricula")
+    .returns<Vehicle[]>();
+  if (error) throw error;
+
+  const ids = (vehicles ?? []).map((v) => v.id);
+  const [{ data: baixes, error: errB }, { data: sollicituds, error: errS }] = ids.length
+    ? await Promise.all([
+        supabase
+          .from("baixes")
+          .select("vehicle_id, data_baixa")
+          .in("vehicle_id", ids)
+          .in("estat", ["esperant_flota", "enviant", "enviada", "anullant"])
+          .returns<{ vehicle_id: string; data_baixa: string }[]>(),
+        supabase
+          .from("sollicituds_baixa")
+          .select("id, vehicle_id, data_baixa, motiu, estat, comentari, created_at, resolt_at")
+          .in("vehicle_id", ids)
+          .eq("sollicitant_id", usuari.id)
+          .order("created_at", { ascending: false })
+          .returns<Sollicitud[]>(),
+      ])
+    : [{ data: [], error: null }, { data: [], error: null }];
+  if (errB) throw errB;
+  if (errS) throw errS;
+
+  const avui = avuiMadrid();
+
+  return (
+    <section className="space-y-4">
+      <h1 className="text-2xl font-semibold">{tm.titol}</h1>
+      <p className="text-gray-600">{tm.intro}</p>
+      {!vehicles?.length ? (
+        <p className="text-gray-600">{tm.cap}</p>
+      ) : (
+        <ul className="space-y-3">
+          {vehicles.map((v) => {
+            const s = situacioVehicle(
+              v.estat,
+              baixes?.find((b) => b.vehicle_id === v.id) ?? null,
+              (sollicituds ?? []).filter((x) => x.vehicle_id === v.id),
+            );
+            return (
+              <li key={v.id} className="space-y-2 rounded-lg border bg-white p-4">
+                <p>
+                  <span className="font-semibold">{v.matricula}</span>
+                  {v.marca_model && <span className="text-gray-700"> · {v.marca_model}</span>}
+                  <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">{t.vehicles.estats[v.estat]}</span>
+                </p>
+                <p className="text-sm text-gray-600">
+                  {tm.dataPrevista}: {dataCurta(v.data_prevista_baixa)}
+                </p>
+                {s.tipus === "baixa_en_curs" && <p className="text-sm text-amber-900">{tm.baixaEnCurs(dataCurta(s.data))}</p>}
+                {s.tipus === "pendent" && (
+                  <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
+                    <p className="text-amber-900">{tm.pendent(dataCurta(s.sollicitud.data_baixa))}</p>
+                    <BotoRetira sollicitudId={s.sollicitud.id} />
+                  </div>
+                )}
+                {s.tipus === "no_pot" && <p className="text-sm text-gray-600">{tm.noPot}</p>}
+                {s.tipus === "pot_demanar" && (
+                  <>
+                    {s.rebutjada && <p className="text-sm text-gray-700">{tm.rebutjada(s.rebutjada.comentari)}</p>}
+                    <FormulariSollicitud vehicleId={v.id} avui={avui} />
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}

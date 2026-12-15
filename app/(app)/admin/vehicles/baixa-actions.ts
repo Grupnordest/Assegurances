@@ -157,6 +157,9 @@ export async function donaDeBaixa(_prev: EstatAccio, formData: FormData): Promis
     // A partir d'aquí el correu ha sortit: mai es descarta la reserva.
     const enviada = baixaId;
     baixaId = null;
+    // Si el responsable n'havia demanat la baixa, la sol·licitud queda aprovada (no fa fallar la baixa).
+    const { error: errS } = await supabase.rpc("aprova_sollicituds_baixa", { p_vehicle: id, p_baixa: enviada });
+    if (errS) console.error("No s'ha pogut aprovar la sol·licitud de baixa", id, errS);
     const { error: errM } = await supabase.rpc("marca_alta_flota", { p_baixa: enviada });
     // estat_baixa: la baixa ja ha avançat (p. ex. ja s'ha enviat a la corredoria): l'alta ha sortit, és un èxit.
     if (errM && !errM.message?.includes("estat_baixa")) {

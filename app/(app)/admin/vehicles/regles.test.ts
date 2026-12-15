@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classificacioSchema, esDataReal, missatgeErrorVehicles } from "./regles";
+import { classificacioSchema, esDataReal, filtraVehicles, llegeixFiltre, missatgeErrorVehicles } from "./regles";
 
 describe("esDataReal", () => {
   it("rebutja dates impossibles", () => {
@@ -27,5 +27,31 @@ describe("missatgeErrorVehicles", () => {
     expect(missatgeErrorVehicles({ code: "P0001", message: "ja_carregat" })).toBe("La càrrega inicial ja s'ha fet.");
     expect(missatgeErrorVehicles({ code: "P0001", message: "canviat" })).toContain("Algú altre");
     expect(missatgeErrorVehicles({ code: "42501" })).toBe("No tens permís per fer aquesta acció.");
+  });
+});
+
+describe("filtre de vehicles", () => {
+  const vs = [
+    { id: "a", estat: "assegurat", pendent: false },
+    { id: "b", estat: "enviat", pendent: true },
+    { id: "c", estat: "baixa_enviada", pendent: false },
+    { id: "d", estat: "assegurat", pendent: true },
+  ];
+  const pol = new Set(["a"]);
+
+  it("per defecte i amb valors desconeguts, actius", () => {
+    expect(llegeixFiltre(undefined)).toBe("actius");
+    expect(llegeixFiltre("xyz")).toBe("actius");
+    expect(llegeixFiltre("tots")).toBe("tots");
+  });
+
+  it("actius = només assegurats", () => {
+    expect(filtraVehicles(vs, "actius", pol).map((v) => v.id)).toEqual(["a", "d"]);
+  });
+
+  it("pendents, pòlissa pendent i tots", () => {
+    expect(filtraVehicles(vs, "pendents", pol).map((v) => v.id)).toEqual(["b", "d"]);
+    expect(filtraVehicles(vs, "polisses", pol).map((v) => v.id)).toEqual(["c", "d"]);
+    expect(filtraVehicles(vs, "tots", pol)).toHaveLength(4);
   });
 });

@@ -19,13 +19,13 @@ const boto = "min-h-11 rounded-md px-4 font-medium disabled:opacity-60";
 const tb = t.vehicles.baixa;
 
 /** Botó "Donar de baixa" que obre el formulari (data). Primer s'envia l'alta a Flota AXA (amb previsualització). */
-export function FormulariBaixa({ vehicleId, avui }: { vehicleId: string; avui: string }) {
+export function FormulariBaixa({ vehicleId, avui, dataInicial }: { vehicleId: string; avui: string; dataInicial?: string }) {
   const [obert, setObert] = useState(false);
   const [estat, accio, pendent] = useActionState<EstatAccio, FormData>(
     donaDeBaixa,
     {},
   );
-  const [data, setData] = useState(avui);
+  const [data, setData] = useState(dataInicial ?? avui);
   const { formRef, camp, dialeg } = useConfirmaCorreu(estat.previsualitzacio);
 
   if (!obert) {

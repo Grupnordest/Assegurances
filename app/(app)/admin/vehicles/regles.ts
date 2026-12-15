@@ -88,3 +88,31 @@ export function missatgeErrorRelacio(error: "sense-data" | "sense-matricules" | 
   if (error === "sense-matricules") return e.relacioSenseMatricules;
   return e.relacioIllegible;
 }
+
+/** Filtre de la llista de vehicles tot risc. Per defecte, els actius. */
+export const FILTRES_VEHICLES = ["actius", "pendents", "polisses", "tots"] as const;
+export type FiltreVehicles = (typeof FILTRES_VEHICLES)[number];
+
+export function llegeixFiltre(veure: string | undefined): FiltreVehicles {
+  return (FILTRES_VEHICLES as readonly string[]).includes(veure ?? "") ? (veure as FiltreVehicles) : "actius";
+}
+
+type VehicleFiltrable = { id: string; estat: string; pendent: boolean };
+
+/** Assegurats o amb la baixa enviada que encara no tenen el PDF de la pòlissa. */
+export function senseLaPolissa<V extends VehicleFiltrable>(vehicles: V[], tePolissa: Set<string>): V[] {
+  return vehicles.filter((v) => (v.estat === "assegurat" || v.estat === "baixa_enviada") && !tePolissa.has(v.id));
+}
+
+export function filtraVehicles<V extends VehicleFiltrable>(vehicles: V[], filtre: FiltreVehicles, tePolissa: Set<string>): V[] {
+  switch (filtre) {
+    case "actius":
+      return vehicles.filter((v) => v.estat === "assegurat");
+    case "pendents":
+      return vehicles.filter((v) => v.pendent);
+    case "polisses":
+      return senseLaPolissa(vehicles, tePolissa);
+    case "tots":
+      return vehicles;
+  }
+}

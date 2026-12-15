@@ -5,6 +5,7 @@ import { t } from "@/lib/textos";
 import { classificaVehicle, type EstatClassificacio } from "./actions";
 import { BotoAnula, FormulariAssegurat, FormulariBaixa, FormulariEsperantFlota, PendentConfirmar } from "./formulari-baixa";
 import { MOTIUS } from "./regles";
+import { BotoRebutja } from "./sollicitud-baixa";
 
 export type VehicleFila = {
   id: string;
@@ -47,8 +48,12 @@ type Props = {
     liquidada_at: string | null;
     recent: boolean;
   } | null;
+  /** Sol·licitud de baixa pendent del responsable (spec Els meus vehicles). */
+  sollicitud?: { id: string; data_baixa: string; motiu: string | null; qui: string } | null;
   /** El vehicle ja té la pòlissa AXA (PDF) desada. */
   tePolissa: boolean;
+  /** Validadors: es veu la fitxa però cap formulari ni acció. */
+  nomesLectura?: boolean;
 };
 
 const camp = "w-full rounded-md border px-3 py-2";
@@ -56,7 +61,7 @@ const eur = new Intl.NumberFormat("ca-ES", { style: "currency", currency: "EUR" 
 const dataHoraCurta = new Intl.DateTimeFormat("ca-ES", { dateStyle: "short", timeZone: "Europe/Madrid" });
 const data = (s: string | null) => (s ? s.split("-").reverse().join("/") : "—");
 
-export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda, capVendesVn, avui, baixa, tePolissa }: Props) {
+export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda, capVendesVn, avui, baixa, sollicitud = null, tePolissa, nomesLectura = false }: Props) {
   const [estat, accio, pendent] = useActionState<EstatClassificacio, FormData>(classificaVehicle, {});
   const tv = t.vehicles;
   // Camps controlats: React 19 buida els formularis no controlats després de cada acció,
@@ -103,6 +108,20 @@ export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda
         </p>
       )}
 
+      {nomesLectura ? (
+        <p className="text-sm text-gray-600">
+          {tv.camps.motiu}: {v.motiu ? tv.motius[v.motiu] : "—"} · {tv.camps.responsable}:{" "}
+          {v.motiu === "vs" ? tv.capPostvenda(capPostvenda) : v.motiu === "demo" ? tv.capVendesVn(capVendesVn) : (usuaris.find((u) => u.id === v.responsable_id)?.nom ?? "—")}{" "}
+          · {tv.camps.centre}: {centres.find((c) => c.id === v.centre_id)?.nom ?? "—"} · {tv.camps.dataPrevista}: {data(v.data_prevista_baixa)}
+          {baixa && (
+            <>
+              {" · "}
+              {baixa.estat === "enviada" ? tv.baixa.enviada(data(baixa.data_baixa)) : tv.baixaEnCurs(data(baixa.data_baixa))}
+            </>
+          )}
+        </p>
+      ) : (
+        <>
       {baixa?.estat === "esperant_flota" && (
         <FormulariEsperantFlota
           baixaId={baixa.id}
@@ -118,8 +137,19 @@ export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda
           <PendentConfirmar baixaId={baixa.id} tipus={baixa.estat === "enviant" ? "baixa" : "anullacio"} />
         ))}
       {v.estat === "enviat" && <FormulariAssegurat vehicleId={v.id} />}
+      {sollicitud && !baixa && (
+        <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
+          <p className="text-amber-900">{t.elsMeusVehicles.admin.sollicitada(sollicitud.qui, data(sollicitud.data_baixa), sollicitud.motiu)}</p>
+          <p className="text-gray-700">{t.elsMeusVehicles.admin.ajuda}</p>
+          <BotoRebutja sollicitudId={sollicitud.id} />
+        </div>
+      )}
       {v.estat === "assegurat" && !baixa && (
-        <FormulariBaixa vehicleId={v.id} avui={avui} />
+        <FormulariBaixa
+          vehicleId={v.id}
+          avui={avui}
+          dataInicial={sollicitud && sollicitud.data_baixa >= avui ? sollicitud.data_baixa : undefined}
+        />
       )}
       {baixa && baixa.estat === "enviada" && (v.estat === "baixa_enviada" || v.estat === "donat_de_baixa") && (
         <div className="space-y-2 rounded-md bg-gray-50 p-3 text-sm text-gray-700">
@@ -214,6 +244,8 @@ export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda
           {!pendent && estat.error && <span className="text-sm text-red-700">{estat.error}</span>}
         </div>
       </form>
+        </>
+      )}
     </li>
   );
 }

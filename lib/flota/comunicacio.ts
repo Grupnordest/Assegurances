@@ -12,6 +12,7 @@ export type VehicleFlota = { matricula: string; marca: string | null; tipo: stri
 export type ResultatLlista =
   | { ok: true; vehicles: VehicleFlota[] }
   | { ok: false; error: "illegible" | "sense-matricules" };
+import { MARCA_AUTOCARAVANA, marcaPropia } from "./autocaravana";
 
 const MATRICULA = /^(\d{4}[A-Z]{3}|[A-Z]{1,2}\d{4}[A-Z]{1,2})$/;
 const FURGONETES = /\b(kangoo|trafic|master|express|dokker|jumpy|partner|berlingo|vivaro|transit|expert|doblo|caddy|transporter|citan|vito|combo|rifter|nv200|nv300|primastar|townstar)\b/i;
@@ -50,6 +51,8 @@ export function llegeixLlistaFlota(bytes: Uint8Array): ResultatLlista {
   } catch {
     return { ok: false, error: "illegible" };
   }
+  const perColumna = llegeixPerColumnaExpedient(files);
+  if (perColumna) return perColumna.length ? { ok: true, vehicles: perColumna } : { ok: false, error: "sense-matricules" };
   const vistes = new Map<string, VehicleFlota>();
   for (const fila of files) {
     const i = posicioMatricula(fila);
@@ -68,6 +71,30 @@ export function llegeixLlistaFlota(bytes: Uint8Array): ResultatLlista {
   return { ok: true, vehicles: [...vistes.values()] };
 }
 
+const COLUMNA_EXPEDIENT = /expedient\s*fc\s*vo\s*matr[ií]cula/i;
+
+/**
+ * Excel de vehicles no facturats: si hi ha la columna "Expedient FcVO Matrícula", la matrícula surt d'aquí
+ * i les files amb aquesta cel·la buida no hi van. Marca: la columna "Marca" si n'hi ha. Null si no és aquest format.
+ */
+function llegeixPerColumnaExpedient(files: unknown[][]): VehicleFlota[] | null {
+  const iCap = files.findIndex((f) => f.some((c) => COLUMNA_EXPEDIENT.test(String(c ?? ""))));
+  if (iCap < 0) return null;
+  const cap = files[iCap].map((c) => String(c ?? "").trim());
+  const iMat = cap.findIndex((c) => COLUMNA_EXPEDIENT.test(c));
+  const iMarca = cap.findIndex((c) => /^marca$/i.test(c));
+  const vistes = new Map<string, VehicleFlota>();
+  for (const fila of files.slice(iCap + 1)) {
+    const cru = text(fila[iMat]);
+    if (!cru) continue;
+    const matricula = normalitzaMatricula(cru);
+    if (!matricula || vistes.has(matricula)) continue;
+    const marca = iMarca >= 0 ? text(fila[iMarca]) : null;
+    vistes.set(matricula, { matricula, marca: marca ? marca.toUpperCase() : null, tipo: "TURISMO" });
+  }
+  return [...vistes.values()];
+}
+
 /** Vehicles de l'Estoc en format Flota VO. */
 export function desDeEstoc(estoc: { matricula: string; marca: string | null; model: string | null }[]): VehicleFlota[] {
   return estoc.map((v) => ({
@@ -84,18 +111,34 @@ export function uneixLlistes(...llistes: VehicleFlota[][]): VehicleFlota[] {
   return [...m.values()].sort((a, b) => a.matricula.localeCompare(b.matricula));
 }
 
+/** Llista de campers: totes van amb marca AUTOCARAVANA, excepte les que mantenen la marca (California → VOLKSWAGEN). */
+export function ambMarcaCamper(v: VehicleFlota): VehicleFlota {
+  return { ...v, marca: marcaPropia(v.marca) ?? MARCA_AUTOCARAVANA, tipo: "TURISMO" };
+}
+
 /** Matrícula que s'envia sempre a Proassa encara que no surti a cap fitxer (decisió del client, 2026-12-03). */
-export const MATRICULA_FIXA: VehicleFlota = { matricula: "56445BCM", marca: "VARIOS MULTIMARCA", tipo: "TURISMO" };
+export const MATRICULA_FIXA: VehicleFlota = { matricula: "S6445BCM", marca: "VARIOS MULTIMARCA", tipo: "TURISMO" };
 
 /** Marques que Spiga escriu malament i sempre s'han de corregir. */
 const MARCA_PER_MATRICULA: Record<string, string> = { NA9401BB: "ALPINE" };
+
+/** Noms de marca com els vol Proassa. */
+const MARCA_NORMALITZADA: Record<string, string> = { VW: "VOLKSWAGEN", CITROEN: "CITROËN", MERCEDES: "MERCEDES-BENZ" };
+
+/** Files sense marca: no es pot enviar l'Excel així. */
+export function senseMarca(vehicles: VehicleFlota[]): string[] {
+  return vehicles.filter((v) => !v.marca?.trim()).map((v) => v.matricula);
+}
 
 /** Corregeix la marca: "RENAULT V.I" → "RENAULT"; les matrícules de MARCA_PER_MATRICULA porten la seva marca. */
 export function corregeixMarca(v: VehicleFlota): VehicleFlota {
   const fixa = MARCA_PER_MATRICULA[v.matricula];
   if (fixa) return { ...v, marca: fixa };
-  if (v.marca && /^RENAULT\s*V\.?\s*I\.?$/i.test(v.marca.trim())) return { ...v, marca: "RENAULT" };
-  return v;
+  if (!v.marca) return v;
+  // Sense sufixos de comercials: "RENAULT V.I." → "RENAULT", "VW COMERCIALES" → "VOLKSWAGEN".
+  let marca = v.marca.trim().toUpperCase().replace(/\s+(V\.?\s*I\.?|VEH[IÍ]CULOS\s+COMERCIALES|COMERCIAL(ES)?|COMMERCIAL|UTILITAIRES)$/i, "");
+  marca = MARCA_NORMALITZADA[marca] ?? marca;
+  return marca === v.marca ? v : { ...v, marca };
 }
 
 /**

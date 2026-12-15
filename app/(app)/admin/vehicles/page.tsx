@@ -1,15 +1,15 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { t } from "@/lib/textos";
-import { esAdmin, exigeixUsuariActiu } from "@/lib/usuari-actual";
+import { esAdmin, exigeixUsuariActiu, potConsultarVehicles } from "@/lib/usuari-actual";
 import FilaVehicle, { type VehicleFila } from "./fila-vehicle";
 import FormulariLlistat from "./formulari-llistat";
 import FormulariRelacio from "./formulari-relacio";
 import { baixesALaRelacio, relacioValidaPerBaixa } from "@/lib/baixes/regles";
 import PujadaPolisses from "./pujada-polisses";
 import type { FilaDescartada } from "@/lib/flota/llegeix-llistat";
-import { textDescartades } from "./regles";
+import { filtraVehicles, llegeixFiltre, senseLaPolissa, textDescartades } from "./regles";
+import FiltreVehiclesSelect from "./filtre-vehicles";
 import { avuiMadrid } from "@/lib/dies-laborables";
 
 /** "dd/mm hh:mm" a Madrid. */
@@ -45,11 +45,12 @@ type BaixaEnCurs = {
 };
 
 export default async function VehiclesPage({ searchParams }: { searchParams: Promise<{ veure?: string }> }) {
-  if (!esAdmin(await exigeixUsuariActiu())) redirect("/");
+  const usuari = await exigeixUsuariActiu();
+  if (!potConsultarVehicles(usuari)) redirect("/");
+  // Els validadors només consulten: cap formulari ni acció.
+  const admin = esAdmin(usuari);
 
-  const { veure } = await searchParams;
-  const tots = veure === "tots";
-  const senseP = veure === "polisses";
+  const filtre = llegeixFiltre((await searchParams).veure);
   const supabase = await createClient();
 
   const [{ data: vehicles, error }, { data: carrega, error: errCarrega }] = await Promise.all([
@@ -76,7 +77,7 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
     return (
       <section className="space-y-4">
         <h1 className="text-2xl font-semibold">{tv.titol}</h1>
-        <FormulariLlistat />
+        {admin ? <FormulariLlistat /> : <p className="text-gray-600">{tv.capVehicle}</p>}
       </section>
     );
   }
@@ -151,6 +152,19 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
   if (errT) throw errT;
   if (errR) throw errR;
 
+  // Sol·licituds de baixa dels responsables (només Administració les resol).
+  const { data: sollicituds, error: errSol } = admin
+    ? await supabase
+        .from("sollicituds_baixa")
+        .select("id, vehicle_id, data_baixa, motiu, usuaris!sollicitant_id(nom)")
+        .eq("estat", "pendent")
+        .returns<{ id: string; vehicle_id: string; data_baixa: string; motiu: string | null; usuaris: { nom: string } | null }[]>()
+    : { data: [], error: null };
+  if (errSol) throw errSol;
+  const sollicitudDe = new Map(
+    (sollicituds ?? []).map((s) => [s.vehicle_id, { id: s.id, data_baixa: s.data_baixa, motiu: s.motiu, qui: s.usuaris?.nom ?? "—" }]),
+  );
+
   const avui = avuiMadrid();
   const tePolissa = new Set(ambPolissa.map((p) => p.id));
   const fa2min = Date.now() - 2 * 60_000;
@@ -180,10 +194,14 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
 
   const pendents = vehicles.filter((v) => v.pendent).length;
   // Assegurats sense el PDF de la pòlissa (Masnou l'enviarà més tard).
-  const sensePolissa = vehicles.filter((v) => (v.estat === "assegurat" || v.estat === "baixa_enviada") && !tePolissa.has(v.id));
-  const mostrats = tots ? vehicles : senseP ? sensePolissa : vehicles.filter((v) => v.pendent);
-  const pestanya = (actiu: boolean) =>
-    `inline-flex min-h-11 items-center rounded-md px-4 text-sm ${actiu ? "bg-gray-900 text-white" : "border bg-white"}`;
+  const mostrats = filtraVehicles(vehicles, filtre, tePolissa);
+  const comptes = {
+    actius: filtraVehicles(vehicles, "actius", tePolissa).length,
+    pendents,
+    polisses: senseLaPolissa(vehicles, tePolissa).length,
+    tots: vehicles.length,
+  };
+  const textBuit = { actius: tv.capActiu, pendents: tv.capPendent, polisses: tv.capPolissaPendent, tots: tv.capVehicle }[filtre];
 
   return (
     <section className="space-y-4">
@@ -199,6 +217,8 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
         {carrega.descartades.length > 0 && <p className="text-amber-900">{textDescartades(carrega.descartades)}</p>}
       </div>
 
+      {admin ? (
+        <>
       <PujadaPolisses
         vehicles={vehicles.map((v) => ({
           id: v.id,
@@ -219,21 +239,23 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
             : null
         }
       />
+        </>
+      ) : (
+        <p className="text-sm text-gray-600">{tv.nomesConsulta}</p>
+      )}
 
-      <nav className="flex flex-wrap gap-2">
-        <Link href="/admin/vehicles" className={pestanya(!tots && !senseP)}>
-          {tv.pendents} ({pendents})
-        </Link>
-        <Link href="/admin/vehicles?veure=tots" className={pestanya(tots)}>
-          {tv.tots} ({vehicles.length})
-        </Link>
-        <Link href="/admin/vehicles?veure=polisses" className={pestanya(senseP)}>
-          {tv.polissaPendent} ({sensePolissa.length})
-        </Link>
-      </nav>
+      {sollicitudDe.size > 0 && (
+        <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          {t.elsMeusVehicles.admin.avisPendents(
+            vehicles.filter((v) => sollicitudDe.has(v.id)).map((v) => v.matricula),
+          )}
+        </p>
+      )}
+
+      <FiltreVehiclesSelect actiu={filtre} comptes={comptes} />
 
       {mostrats.length === 0 ? (
-        <p className="text-gray-600">{senseP ? tv.capPolissaPendent : tv.capPendent}</p>
+        <p className="text-gray-600">{textBuit}</p>
       ) : (
         <ul className="divide-y rounded-md border bg-white">
           {mostrats.map((v) => (
@@ -246,7 +268,9 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
               capVendesVn={capVendesVn?.nom ?? null}
               avui={avui}
               baixa={baixaDe.get(v.id) ?? null}
+              sollicitud={sollicitudDe.get(v.id) ?? null}
               tePolissa={tePolissa.has(v.id)}
+              nomesLectura={!admin}
             />
           ))}
         </ul>

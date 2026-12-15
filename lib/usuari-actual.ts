@@ -88,3 +88,8 @@ export async function exigeixUsuariActiu(): Promise<UsuariActual> {
 export function esAdmin(usuari: UsuariActual | null): boolean {
   return !!usuari && usuari.actiu && usuari.rols.includes("administracio");
 }
+
+/** Vehicles tot risc: Administració hi treballa; els validadors només la consulten. */
+export function potConsultarVehicles(usuari: UsuariActual | null): boolean {
+  return esAdmin(usuari) || (!!usuari && usuari.actiu && usuari.rols.includes("validador"));
+}

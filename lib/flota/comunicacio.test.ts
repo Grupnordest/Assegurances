@@ -112,13 +112,13 @@ describe("llistaPerProassa", () => {
     expect(r).toEqual([
       v("2222BBB", "RENAULT"),
       v("3333CCC", "RENAULT"),
-      MATRICULA_FIXA,
       v("NA9401BB", "ALPINE"),
+      MATRICULA_FIXA,
     ]);
   });
 
   it("la matrícula fixa no es duplica i sempre porta VARIOS MULTIMARCA", () => {
-    expect(llistaPerProassa([v("56445BCM", "RENAULT")], [])).toEqual([MATRICULA_FIXA]);
+    expect(llistaPerProassa([v("S6445BCM", "RENAULT")], [])).toEqual([MATRICULA_FIXA]);
   });
 });
 

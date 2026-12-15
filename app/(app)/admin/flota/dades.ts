@@ -1,5 +1,5 @@
 import "server-only";
-import { desDeEstoc, diferencies, duplicats, llistaPerProassa, uneixLlistes, type VehicleFlota } from "@/lib/flota/comunicacio";
+import { ambMarcaCamper, desDeEstoc, diferencies, duplicats, llistaPerProassa, uneixLlistes, type VehicleFlota } from "@/lib/flota/comunicacio";
 import type { createClient } from "@/lib/supabase/server";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -91,7 +91,8 @@ export async function llegeixEstatFlota(supabase: Supabase): Promise<EstatFlota>
     : [];
   const actual = estocR.data
     ? llistaPerProassa(
-        uneixLlistes(estocFlota, ...llistes.map((l) => l.vehicles)),
+        // A Proassa les campers van amb marca AUTOCARAVANA (excepte California i similars).
+        uneixLlistes(estocFlota, ...llistes.map((l) => (l.categoria === "campers" ? l.vehicles.map(ambMarcaCamper) : l.vehicles))),
         masnouR.data!.map((v) => v.matricula),
       )
     : [];

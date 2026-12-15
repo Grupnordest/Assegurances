@@ -5,7 +5,7 @@ import { destinatarisProassa } from "@/lib/correu/config";
 import { configCorreu, enviaCorreu, ErrorCorreu } from "@/lib/correu/graph";
 import { correuEstocProassa } from "@/lib/correu/plantilles";
 import { calConfirmar, previsualitza, type Previsualitzacio } from "@/lib/correu/previsualitzacio";
-import { generaExcel, llegeixLlistaFlota, type ResultatLlista } from "@/lib/flota/comunicacio";
+import { generaExcel, senseMarca, llegeixLlistaFlota, type ResultatLlista } from "@/lib/flota/comunicacio";
 import { MIME } from "@/lib/pdf";
 import { createClient } from "@/lib/supabase/server";
 import { t } from "@/lib/textos";
@@ -134,6 +134,11 @@ export async function enviaProassa(_prev: EstatAccio, formData: FormData): Promi
     if (vist[0] !== estat.actual.length || vist[1] !== estat.altes.length || vist[2] !== estat.baixes.length) {
       revalidatePath(RUTA);
       return { error: e.canviat };
+    }
+
+    const buides = senseMarca(estat.actual);
+    if (buides.length) {
+      return { error: `No es pot enviar: ${buides.length} vehicle(s) sense marca (${buides.slice(0, 10).join(", ")}${buides.length > 10 ? "…" : ""}). Corregeix o torna a pujar la llista.` };
     }
 
     const config = configCorreu();
