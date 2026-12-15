@@ -44,10 +44,10 @@ import { llegeixLlistaFlota } from "./comunicacio";
 describe("Excel de no facturats", () => {
   it("agafa la matrícula de 'Expedient FcVO Matricula' i salta les buides", () => {
     const ws = XLSX.utils.aoa_to_sheet([
-      ["Matricula", "Marca", "Expedient FcVO Matricula"],
-      ["1111AAA", "Citroen", "2222BBB"],
-      ["3333CCC", "Dacia", ""],
-      ["4444DDD", "VW Comerciales", "5555EEE"],
+      ["Matricula", "Marca", "Expedient FcVO Matricula", "Expedient FcVO Marca"],
+      ["1111AAA", "Citroen", "2222BBB", "Seat"],
+      ["3333CCC", "Dacia", "", "Ford"],
+      ["4444DDD", "VW Comerciales", "5555EEE", "Volkswagen"],
     ]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "F");
@@ -55,8 +55,8 @@ describe("Excel de no facturats", () => {
     expect(r).toEqual({
       ok: true,
       vehicles: [
-        { matricula: "2222BBB", marca: "CITROEN", tipo: "TURISMO" },
-        { matricula: "5555EEE", marca: "VW COMERCIALES", tipo: "TURISMO" },
+        { matricula: "2222BBB", marca: "SEAT", tipo: "TURISMO" },
+        { matricula: "5555EEE", marca: "VOLKSWAGEN", tipo: "TURISMO" },
       ],
     });
   });

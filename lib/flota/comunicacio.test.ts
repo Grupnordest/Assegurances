@@ -140,3 +140,16 @@ describe("duplicats", () => {
     expect(duplicats([{ nom: "estoc", vehicles: [v("1111AAA")] }, { nom: "campers", vehicles: [] }])).toEqual([]);
   });
 });
+
+describe("llegeixLlistaFlota: Excel de VO no facturats", () => {
+  it("agafa la marca de la columna Expedient FcVO Marca", () => {
+    const r = llegeixLlistaFlota(
+      excel([
+        ["Expedient FcVO Matrícula", "Expedient FcVO Marca"],
+        ["1871LKM", "Seat"],
+        [null, "Ford"],
+      ]),
+    );
+    expect(r).toEqual({ ok: true, vehicles: [{ matricula: "1871LKM", marca: "SEAT", tipo: "TURISMO" }] });
+  });
+});

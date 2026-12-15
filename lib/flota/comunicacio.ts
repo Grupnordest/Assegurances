@@ -75,14 +75,14 @@ const COLUMNA_EXPEDIENT = /expedient\s*fc\s*vo\s*matr[ií]cula/i;
 
 /**
  * Excel de vehicles no facturats: si hi ha la columna "Expedient FcVO Matrícula", la matrícula surt d'aquí
- * i les files amb aquesta cel·la buida no hi van. Marca: la columna "Marca" si n'hi ha. Null si no és aquest format.
+ * i les files amb aquesta cel·la buida no hi van. Marca: només la columna "Expedient FcVO Marca". Null si no és aquest format.
  */
 function llegeixPerColumnaExpedient(files: unknown[][]): VehicleFlota[] | null {
   const iCap = files.findIndex((f) => f.some((c) => COLUMNA_EXPEDIENT.test(String(c ?? ""))));
   if (iCap < 0) return null;
   const cap = files[iCap].map((c) => String(c ?? "").trim());
   const iMat = cap.findIndex((c) => COLUMNA_EXPEDIENT.test(c));
-  const iMarca = cap.findIndex((c) => /^marca$/i.test(c));
+  const iMarca = cap.findIndex((c) => /expedient\s*fc\s*vo\s*marca/i.test(c));
   const vistes = new Map<string, VehicleFlota>();
   for (const fila of files.slice(iCap + 1)) {
     const cru = text(fila[iMat]);
