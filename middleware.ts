@@ -1,8 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-// /avis: respostes des del correu (enllaç personal, sense sessió); /api/avisos: tasca programada (CRON_SECRET).
-const RUTES_PUBLIQUES = ["/login", "/auth", "/sense-acces", "/avis", "/api/avisos"];
+// /avis: respostes des del correu (enllaç personal, sense sessió); /api/avisos i /api/relacio-flota: tasques programades (CRON_SECRET).
+const RUTES_PUBLIQUES = ["/login", "/auth", "/sense-acces", "/avis", "/api/avisos", "/api/relacio-flota"];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
