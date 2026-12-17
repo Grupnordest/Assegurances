@@ -17,7 +17,13 @@ type AvisMeu = {
     id: string;
     tipus: TipusAvis;
     estat: string;
-    vehicles_assegurats: { matricula: string; marca_model: string | null; data_alta: string | null; data_prevista_baixa: string | null };
+    vehicles_assegurats: {
+      matricula: string;
+      marca_model: string | null;
+      data_alta: string | null;
+      data_prevista_baixa: string | null;
+      centres: { nom: string } | null;
+    };
   };
 };
 
@@ -35,12 +41,17 @@ export default async function IniciPage() {
   // Safata: Avisos pendents (o en excepció, sense resposta a temps) dels quals l'usuari és destinatari (RLS).
   const { data: enllacos, error } = await supabase
     .from("avis_enllacos")
-    .select("avisos!inner(id, tipus, estat, vehicles_assegurats!inner(matricula, marca_model, data_alta, data_prevista_baixa))")
+    .select("avisos!inner(id, tipus, estat, vehicles_assegurats!inner(matricula, marca_model, data_alta, data_prevista_baixa, centres(nom)))")
     .eq("usuari_id", usuari.id)
     .in("avisos.estat", ["pendent", "excepcio"])
     .returns<AvisMeu[]>();
   if (error) throw error;
-  const avisos = [...new Map(enllacos.map((e) => [e.avisos.id, e.avisos])).values()];
+  // Primer els que ja van tard (excepció), després per matrícula.
+  const avisos = [...new Map(enllacos.map((e) => [e.avisos.id, e.avisos])).values()].sort(
+    (a, b) =>
+      Number(b.estat === "excepcio") - Number(a.estat === "excepcio") ||
+      a.vehicles_assegurats.matricula.localeCompare(b.vehicles_assegurats.matricula),
+  );
   const avui = avuiMadrid();
   const limitAssessor = teLimitAssessor(usuari.carrec, usuari.rols);
 
@@ -51,46 +62,61 @@ export default async function IniciPage() {
         {usuari.centre && <p className="text-sm text-gray-600">{usuari.centre.nom}</p>}
       </header>
 
-      <Consulta />
-
-      <div className="space-y-4 rounded-lg border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
-        <h2 className="flex items-center gap-2 text-lg">
-          Els meus avisos
-          {avisos.length > 0 && (
-            <span className="rounded-full bg-cn-vermell-foc px-2 py-0.5 text-xs font-medium text-white">{avisos.length}</span>
-          )}
-        </h2>
+      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3">
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
+            Els meus avisos
+            {avisos.length > 0 && (
+              <span className="rounded-full bg-cn-vermell-foc px-2 py-0.5 text-xs font-medium text-white">{avisos.length}</span>
+            )}
+          </h2>
+          {esAdmin(usuari) && <BotoRevisa />}
+        </div>
         {avisos.length === 0 ? (
-          <p className="rounded-md bg-gray-50 px-4 py-3 text-sm text-gray-600">No tens cap avís pendent. Tot al dia.</p>
+          <p className="px-4 py-3 text-sm text-gray-600">No tens cap avís pendent. Tot al dia.</p>
         ) : (
-          <ul className="space-y-4">
-            {avisos.map((a) => (
-              <li key={a.id} className="space-y-2 border-t border-gray-200 pt-4">
-                <p>
-                  <span className="font-semibold">{a.vehicles_assegurats.matricula}</span>{" "}
-                  <span className="text-gray-700">{a.vehicles_assegurats.marca_model}</span>
-                  {a.estat === "excepcio" && (
-                    <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Fora de termini</span>
-                  )}
-                </p>
-                <p className="text-sm text-gray-700">
-                  {PREGUNTA[a.tipus]}
-                  {a.vehicles_assegurats.data_alta && ` Alta: ${dataCurta(a.vehicles_assegurats.data_alta)}.`}
-                </p>
-                <FormulariResposta
-                  tipus={a.tipus}
-                  avisId={a.id}
-                  inicial={null}
-                  avui={avui}
-                  dema={sumaDies(avui, 1)}
-                  maxim={limitAssessor && a.vehicles_assegurats.data_alta ? dataMaximaAssessor(a.vehicles_assegurats.data_alta) : null}
-                />
-              </li>
-            ))}
+          <ul className="divide-y divide-gray-200">
+            {avisos.map((a) => {
+              const v = a.vehicles_assegurats;
+              const dades = [
+                v.centres?.nom,
+                v.data_alta && `Alta ${dataCurta(v.data_alta)}`,
+                v.data_prevista_baixa && `Baixa prevista ${dataCurta(v.data_prevista_baixa)}`,
+              ].filter(Boolean);
+              return (
+                <li key={a.id} className="space-y-1.5 px-4 py-3">
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                    <span className="font-semibold">{v.matricula}</span>
+                    {v.marca_model && <span className="text-sm text-gray-600">{v.marca_model}</span>}
+                    {a.estat === "excepcio" && (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Fora de termini</span>
+                    )}
+                    {dades.length > 0 && <span className="ml-auto text-xs text-gray-500">{dades.join(" · ")}</span>}
+                  </div>
+                  <p className="text-sm text-gray-700">{PREGUNTA[a.tipus]}</p>
+                  <details className="group" open={avisos.length === 1}>
+                    <summary className="inline-flex min-h-9 cursor-pointer items-center text-sm font-medium text-blue-600 hover:underline">
+                      Respondre
+                    </summary>
+                    <div className="mt-2">
+                      <FormulariResposta
+                        tipus={a.tipus}
+                        avisId={a.id}
+                        inicial={null}
+                        avui={avui}
+                        dema={sumaDies(avui, 1)}
+                        maxim={limitAssessor && v.data_alta ? dataMaximaAssessor(v.data_alta) : null}
+                      />
+                    </div>
+                  </details>
+                </li>
+              );
+            })}
           </ul>
         )}
-        {esAdmin(usuari) && <BotoRevisa />}
       </div>
+
+      <Consulta />
     </section>
   );
 }
