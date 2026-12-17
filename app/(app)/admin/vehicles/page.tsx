@@ -210,7 +210,7 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
         <p className="text-sm text-gray-700">{tv.comptador(vehicles.length - pendents, vehicles.length)}</p>
       </div>
 
-      <div className="space-y-1 rounded-md border bg-white p-3 text-sm text-gray-700">
+      <div className="space-y-1 text-xs text-gray-600">
         <p>
           {tv.carrega.resum(carrega.num_vehicles, dataHora.format(new Date(carrega.created_at)), carrega.usuaris?.nom ?? "—")}
         </p>
@@ -218,7 +218,9 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
       </div>
 
       {admin ? (
-        <>
+        <details className="rounded-lg border border-gray-200 bg-white px-4 py-3 shadow-sm">
+          <summary className="cursor-pointer text-sm font-medium text-blue-600">Pujar pòlisses o relació de Flota VO</summary>
+          <div className="mt-3 space-y-4">
       <PujadaPolisses
         vehicles={vehicles.map((v) => ({
           id: v.id,
@@ -239,7 +241,8 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
             : null
         }
       />
-        </>
+          </div>
+        </details>
       ) : (
         <p className="text-sm text-gray-600">{tv.nomesConsulta}</p>
       )}
@@ -257,7 +260,7 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
       {mostrats.length === 0 ? (
         <p className="text-gray-600">{textBuit}</p>
       ) : (
-        <ul className="divide-y rounded-md border bg-white">
+        <ul className="divide-y divide-gray-200 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
           {mostrats.map((v) => (
             <FilaVehicle
               key={v.id}

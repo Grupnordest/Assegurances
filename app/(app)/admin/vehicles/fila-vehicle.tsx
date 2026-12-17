@@ -86,40 +86,40 @@ export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda
           ? tv.perQuePendent.capVendesVn
           : tv.perQuePendent.responsable;
 
+  const nomResponsable =
+    v.motiu === "vs" ? tv.capPostvenda(capPostvenda) : v.motiu === "demo" ? tv.capVendesVn(capVendesVn) : (usuaris.find((u) => u.id === v.responsable_id)?.nom ?? null);
+  const dades = [
+    centres.find((c) => c.id === v.centre_id)?.nom,
+    v.motiu ? tv.motius[v.motiu] : null,
+    nomResponsable,
+    v.data_prevista_baixa ? `${tv.camps.dataPrevista}: ${data(v.data_prevista_baixa)}` : null,
+  ].filter(Boolean);
+
   return (
-    <li className="space-y-3 p-4">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+    <li className="space-y-1.5 px-4 py-3">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <span className="font-semibold">{v.matricula}</span>
-        <span className="text-sm text-gray-700">{v.marca_model ?? "—"}</span>
+        <span className="text-sm text-gray-600">{v.marca_model ?? "—"}</span>
         <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-700">{tv.estats[v.estat]}</span>
         {v.pendent && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{tv.pendents}</span>}
         {!tePolissa && (v.estat === "assegurat" || v.estat === "baixa_enviada") && (
           <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{tv.polissaPendent}</span>
         )}
         {perQue && v.motiu && <span className="text-xs text-amber-900">{perQue}</span>}
+        <span className="ml-auto text-xs text-gray-500">
+          {tv.cobertura(v.cobertura, v.franquicia)} · {tv.camps.dataAlta} {data(v.data_alta)} ·{" "}
+          {v.prima_total !== null ? eur.format(v.prima_total) : "—"}
+        </span>
       </div>
-      <p className="text-sm text-gray-600">
-        {tv.cobertura(v.cobertura, v.franquicia)} · {tv.camps.dataAlta}: {data(v.data_alta)} · {tv.camps.prima}:{" "}
-        {v.prima_total !== null ? eur.format(v.prima_total) : "—"}
-      </p>
-      {v.nota && (
-        <p className="text-sm text-gray-600">
-          {tv.camps.nota}: <span className="italic">{v.nota}</span>
-        </p>
-      )}
+      {dades.length > 0 && <p className="text-xs text-gray-600">{dades.join(" · ")}</p>}
+      {v.nota && <p className="text-xs italic text-gray-600">{tv.camps.nota}: {v.nota}</p>}
 
       {nomesLectura ? (
-        <p className="text-sm text-gray-600">
-          {tv.camps.motiu}: {v.motiu ? tv.motius[v.motiu] : "—"} · {tv.camps.responsable}:{" "}
-          {v.motiu === "vs" ? tv.capPostvenda(capPostvenda) : v.motiu === "demo" ? tv.capVendesVn(capVendesVn) : (usuaris.find((u) => u.id === v.responsable_id)?.nom ?? "—")}{" "}
-          · {tv.camps.centre}: {centres.find((c) => c.id === v.centre_id)?.nom ?? "—"} · {tv.camps.dataPrevista}: {data(v.data_prevista_baixa)}
-          {baixa && (
-            <>
-              {" · "}
-              {baixa.estat === "enviada" ? tv.baixa.enviada(data(baixa.data_baixa)) : tv.baixaEnCurs(data(baixa.data_baixa))}
-            </>
-          )}
-        </p>
+        baixa && (
+          <p className="text-xs text-gray-600">
+            {baixa.estat === "enviada" ? tv.baixa.enviada(data(baixa.data_baixa)) : tv.baixaEnCurs(data(baixa.data_baixa))}
+          </p>
+        )
       ) : (
         <>
       {baixa?.estat === "esperant_flota" && (
@@ -144,13 +144,6 @@ export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda
           <BotoRebutja sollicitudId={sollicitud.id} />
         </div>
       )}
-      {v.estat === "assegurat" && !baixa && (
-        <FormulariBaixa
-          vehicleId={v.id}
-          avui={avui}
-          dataInicial={sollicitud && sollicitud.data_baixa >= avui ? sollicitud.data_baixa : undefined}
-        />
-      )}
       {baixa && baixa.estat === "enviada" && (v.estat === "baixa_enviada" || v.estat === "donat_de_baixa") && (
         <div className="space-y-2 rounded-md bg-gray-50 p-3 text-sm text-gray-700">
           <p>
@@ -170,6 +163,18 @@ export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda
         </div>
       )}
 
+      <details className="group" open={v.pendent}>
+        <summary className="inline-flex min-h-9 cursor-pointer items-center text-sm font-medium text-blue-600 hover:underline">
+          {v.estat === "assegurat" && !baixa ? "Editar o donar de baixa" : "Editar"}
+        </summary>
+        <div className="mt-2 space-y-3">
+      {v.estat === "assegurat" && !baixa && (
+        <FormulariBaixa
+          vehicleId={v.id}
+          avui={avui}
+          dataInicial={sollicitud && sollicitud.data_baixa >= avui ? sollicitud.data_baixa : undefined}
+        />
+      )}
       <form action={accio} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <input type="hidden" name="id" value={v.id} />
         <input type="hidden" name="versio" value={v.updated_at} />
@@ -244,6 +249,8 @@ export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda
           {!pendent && estat.error && <span className="text-sm text-red-700">{estat.error}</span>}
         </div>
       </form>
+        </div>
+      </details>
         </>
       )}
     </li>
