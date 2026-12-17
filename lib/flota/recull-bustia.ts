@@ -1,8 +1,7 @@
 import "server-only";
 import { enviaBaixesDeRelacio } from "../baixes/relacio";
-import { Bustia } from "../correu/bustia";
-import { esRemitentProassa } from "../correu/config";
-import { configCorreu } from "../correu/graph";
+import { type Bustia } from "../correu/bustia";
+import { type ConfigCorreu, esRemitentProassa } from "../correu/config";
 import { esPdf } from "../pdf";
 import { createAdminClient } from "../supabase/admin";
 import { registraRelacioDesDeBytes } from "./registra-relacio";
@@ -26,13 +25,12 @@ export type ResumRecollida = {
  * Cada relació nova es registra (origen 'bustia') i dispara `enviaBaixesDeRelacio`. El correu es marca llegit
  * i es mou a "Relacions Flota processades" si almenys un PDF s'ha registrat o ja hi era. Si el registre falla,
  * el correu es queda a la safata i es reintenta a la propera execució. Llança si no pot llegir la bústia.
+ * La bústia l'obre qui crida (el cron l'obre un sol cop per a totes les recollides).
  */
-export async function recullRelacionsDeBustia(ara = new Date()): Promise<ResumRecollida> {
+export async function recullRelacionsDeBustia(bustia: Bustia, c: ConfigCorreu, ara = new Date()): Promise<ResumRecollida> {
   const resum: ResumRecollida = { revisats: 0, relacions: 0, duplicats: 0, ignorats: 0, errors: 0 };
-  const c = configCorreu();
   if (c.proassaEntrada.length === 0) return { ...resum, motiu: "CORREU_PROASSA_ENTRADA buida" };
 
-  const bustia = await Bustia.obre(c);
   const desde = new Date(ara.getTime() - FINESTRA_DIES * 86_400_000).toISOString();
   const correus = (await bustia.correusAmbAdjunts(desde)).filter((m) => esRemitentProassa(m.remitent, c.proassaEntrada));
   if (correus.length === 0) return resum;

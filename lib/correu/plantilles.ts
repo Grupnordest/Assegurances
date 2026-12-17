@@ -148,6 +148,22 @@ export function avisResolucioAlta(p: {
   };
 }
 
+/** Avís al Sol·licitant: ha arribat la pòlissa de Masnou i el vehicle ja està assegurat (FR-10). */
+export function avisAssegurat(p: { matricula: string; sollicitant?: string | null; enllac: string }): Correu {
+  return {
+    assumpte: `Vehicle assegurat – ${p.matricula}`,
+    cos: [
+      p.sollicitant ? `Hola ${p.sollicitant},` : "Hola,",
+      "",
+      `Ha arribat la pòlissa del ${p.matricula}: el vehicle ja està assegurat a tot risc.`,
+      "",
+      `Les teves sol·licituds: ${p.enllac}`,
+      "",
+      "Control d'assegurances",
+    ].join("\n"),
+  };
+}
+
 /** Avís a Administració: a una Sol·licitud d'alta li falten el PC i/o la FT. */
 export function avisFaltenDocuments(p: { matricula: string; falten: string[]; sollicitant: string; enllac: string }): Correu {
   return {

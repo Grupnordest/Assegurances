@@ -11,6 +11,7 @@ export type CorreuBustia = { id: string; remitent: string; assumpte: string; reb
 export type AdjuntBustia = { nom: string; contingut: Uint8Array };
 
 export const CARPETA_PROCESSATS = "Relacions Flota processades";
+export const CARPETA_POLISSES = "Pòlisses tot risc processades";
 
 export class Bustia {
   private constructor(
@@ -86,15 +87,15 @@ export class Bustia {
   }
 
   /** Id de la carpeta de processats (al nivell de la safata d'entrada); la crea si no existeix. */
-  async carpetaProcessats(): Promise<string> {
-    const nom = CARPETA_PROCESSATS.replace(/'/g, "''");
+  async carpetaProcessats(nomCarpeta = CARPETA_PROCESSATS): Promise<string> {
+    const nom = nomCarpeta.replace(/'/g, "''");
     const r: { value: { id: string }[] } = await this.graph(
       `/mailFolders?${new URLSearchParams({ $filter: `displayName eq '${nom}'`, $select: "id" })}`,
     );
     if (r.value[0]) return r.value[0].id;
     const nova: { id: string } = await this.graph("/mailFolders", {
       method: "POST",
-      body: JSON.stringify({ displayName: CARPETA_PROCESSATS }),
+      body: JSON.stringify({ displayName: nomCarpeta }),
     });
     return nova.id;
   }
