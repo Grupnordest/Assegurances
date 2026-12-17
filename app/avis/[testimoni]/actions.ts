@@ -39,7 +39,7 @@ export async function respostaAmbSessio(_prev: EstatResposta, formData: FormData
   if (typeof avisId !== "string" || !/^[0-9a-f-]{36}$/i.test(avisId) || !resposta) return { error: "Resposta no vàlida." };
   const admin = esAdmin(usuari);
   if (!(await usuariPotRespondre(avisId, usuari.id, admin))) return { error: "No tens permís per fer aquesta acció." };
-  const r = await respon(avisId, usuari.id, resposta, data, admin);
+  const r = await respon(avisId, usuari.id, resposta, data);
   // Administració: actualitza la safata d'Incidències i el comptador del menú.
   if (admin && "ok" in r) revalidatePath("/admin/incidencies");
   return r;

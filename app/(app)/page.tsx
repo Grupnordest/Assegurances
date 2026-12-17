@@ -32,12 +32,12 @@ export default async function IniciPage() {
   const usuari = await exigeixUsuariActiu();
   const supabase = await createClient();
 
-  // Safata: Avisos pendents dels quals l'usuari és destinatari (RLS).
+  // Safata: Avisos pendents (o en excepció, sense resposta a temps) dels quals l'usuari és destinatari (RLS).
   const { data: enllacos, error } = await supabase
     .from("avis_enllacos")
     .select("avisos!inner(id, tipus, estat, vehicles_assegurats!inner(matricula, marca_model, data_alta, data_prevista_baixa))")
     .eq("usuari_id", usuari.id)
-    .eq("avisos.estat", "pendent")
+    .in("avisos.estat", ["pendent", "excepcio"])
     .returns<AvisMeu[]>();
   if (error) throw error;
   const avisos = [...new Map(enllacos.map((e) => [e.avisos.id, e.avisos])).values()];
@@ -69,6 +69,9 @@ export default async function IniciPage() {
                 <p>
                   <span className="font-semibold">{a.vehicles_assegurats.matricula}</span>{" "}
                   <span className="text-gray-700">{a.vehicles_assegurats.marca_model}</span>
+                  {a.estat === "excepcio" && (
+                    <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Fora de termini</span>
+                  )}
                 </p>
                 <p className="text-sm text-gray-700">
                   {PREGUNTA[a.tipus]}

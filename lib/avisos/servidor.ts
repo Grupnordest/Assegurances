@@ -257,7 +257,8 @@ export async function avisDelTestimoni(hash: string): Promise<{ avis: AvisObert;
       avisos: { id: string; tipus: TipusAvis; estat: string; vehicles_assegurats: AvisObert["vehicle"] };
     }>();
   if (error) throw error;
-  if (!data || data.avisos.estat !== "pendent" || new Date(data.caduca) < new Date()) return null;
+  // Un Avís en excepció (ningú ha respost a temps) encara el pot respondre qui en té l'enllaç.
+  if (!data || !["pendent", "excepcio"].includes(data.avisos.estat) || new Date(data.caduca) < new Date()) return null;
   const { data: u } = await admin.from("usuaris").select("actiu").eq("id", data.usuari_id).single<{ actiu: boolean }>();
   if (!u?.actiu) return null;
   return {
@@ -317,7 +318,6 @@ export async function respon(
   usuariId: string,
   resposta: Resposta,
   data: string | null,
-  esAdministracio = false,
 ): Promise<ResultatResposta> {
   const admin = createAdminClient();
   const avui = avuiMadrid();
@@ -339,7 +339,8 @@ export async function respon(
         };
       }>();
     if (error) throw error;
-    const obert = a.estat === "pendent" || (a.estat === "excepcio" && esAdministracio);
+    // En excepció també respon qui en té l'enllaç (els callers ho comproven; l'RPC ho torna a comprovar).
+    const obert = a.estat === "pendent" || a.estat === "excepcio";
     if (!obert || !respostesDe(a.tipus).includes(resposta)) return { error: M.resolt };
     const v = a.vehicles_assegurats;
 
