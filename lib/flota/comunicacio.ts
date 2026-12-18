@@ -117,7 +117,7 @@ export function ambMarcaCamper(v: VehicleFlota): VehicleFlota {
 }
 
 /** Matrícula que s'envia sempre a Proassa encara que no surti a cap fitxer (decisió del client, 2026-12-03). */
-export const MATRICULA_FIXA: VehicleFlota = { matricula: "S6445BCM", marca: "VARIOS MULTIMARCA", tipo: "TURISMO" };
+export const MATRICULA_FIXA: VehicleFlota = { matricula: "S6445BCM", marca: "VARIOS MULTIMARCA", tipo: "PLACAS" };
 
 /** Marques que Spiga escriu malament i sempre s'han de corregir. */
 const MARCA_PER_MATRICULA: Record<string, string> = { NA9401BB: "ALPINE" };
