@@ -93,12 +93,17 @@ export async function enviaBaixaAmbRelacio(
   return { resultat: "enviada", dataBaixa };
 }
 
-/** Baixes 'esperant_flota' amb la matrícula del vehicle. */
+/**
+ * Baixes 'esperant_flota' amb la matrícula del vehicle. Les programades (data futura, migració 0042) no hi són:
+ * encara no s'ha enviat l'alta a Flota AXA i la baixa no pot arribar a Masnou abans d'hora (relacioVal ja ho
+ * impedeix perquè no tenen alta_flota_at; aquest filtre ho fa explícit).
+ */
 export async function baixesEsperantFlota(supabase: SupabaseClient): Promise<BaixaEsperant[]> {
   const { data, error } = await supabase
     .from("baixes")
     .select("id, data_baixa, alta_flota_at, vehicles_assegurats!inner(matricula)")
     .eq("estat", "esperant_flota")
+    .eq("programada", false)
     .returns<{ id: string; data_baixa: string; alta_flota_at: string | null; vehicles_assegurats: { matricula: string } }[]>();
   if (error) throw error;
   return data.map((b) => ({ id: b.id, data_baixa: b.data_baixa, alta_flota_at: b.alta_flota_at, matricula: b.vehicles_assegurats.matricula }));

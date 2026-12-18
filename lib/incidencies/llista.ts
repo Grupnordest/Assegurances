@@ -119,6 +119,8 @@ export type Fonts = {
     reclamada_at: string | null;
     /** Quan es va enviar l'alta a Flota AXA (baixes 'esperant_flota'). */
     alta_flota_at: string | null;
+    /** Data futura: l'alta a Flota AXA sortirà aquell dia (migració 0042). No és cap incidència. */
+    programada?: boolean;
     created_at: string;
     updated_at: string;
     matricula: string;
@@ -201,6 +203,8 @@ export function construeixIncidencies(f: Fonts, ara: Date = new Date()): Inciden
   }
   for (const b of darrera.values()) {
     if (b.estat === "esperant_flota") {
+      // Programada (data futura): encara no toca enviar res, no és cap incidència.
+      if (b.programada && b.alta_flota_at === null) continue;
       // Alta no enviada (o incerta), o massa dies esperant la relació amb la matrícula.
       const espera = b.alta_flota_at !== null && ara.getTime() - new Date(b.alta_flota_at).getTime() > DIES_ESPERANT_FLOTA * 86_400_000;
       if (b.alta_flota_at === null || espera) {
@@ -421,7 +425,7 @@ export async function llegeixFonts(client: SupabaseClient): Promise<Fonts> {
     client
       .from("baixes")
       .select(
-        "id, vehicle_id, estat, data_baixa, extorn_esperat, extorn_liquidat, liquidada_at, reclamada_at, alta_flota_at, created_at, updated_at, vehicles_assegurats!inner(matricula, estat)",
+        "id, vehicle_id, estat, data_baixa, extorn_esperat, extorn_liquidat, liquidada_at, reclamada_at, alta_flota_at, programada, created_at, updated_at, vehicles_assegurats!inner(matricula, estat)",
       )
       // No cal tot l'historial: les liquidades ja estan tancades. Les fallides i anul·lades sí que hi són
       // (per saber quina és la darrera baixa de cada vehicle).

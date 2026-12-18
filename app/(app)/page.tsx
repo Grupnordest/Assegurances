@@ -32,6 +32,7 @@ const PREGUNTA: Record<TipusAvis, string> = {
   data_prevista: "Ha arribat la data prevista de baixa.",
   vs_12m: "VS assegurat des de fa més de 12 mesos.",
   demo_4m: "Fa 4 mesos que està assegurat i no té data prevista de baixa.",
+  confirma_baixa: "Té una baixa programada: confirma la data o canvia-la.",
 };
 
 export default async function IniciPage() {

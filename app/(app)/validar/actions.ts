@@ -4,11 +4,14 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { enviaAvis } from "@/lib/altes/avisos";
 import { extensio, MIME_ADJUNT, tipusAdjunt } from "@/lib/altes/fitxers";
-import { COBERTURES, FOTOS, MIDA_FITXER, MIDA_TOTAL_ADJUNTS } from "@/lib/altes/regles";
+import { correuDeAlta, fitxersAlta } from "@/lib/altes/correu-alta";
+import { COBERTURES, MIDA_FITXER, MIDA_TOTAL_ADJUNTS } from "@/lib/altes/regles";
+import { avuiMadrid } from "@/lib/dies-laborables";
+import { decideixEnviament } from "@/lib/enviaments/programats";
 import { destinataris } from "@/lib/correu/config";
 import { configCorreu, enviaCorreu, ErrorCorreu, type Adjunt } from "@/lib/correu/graph";
 import { calConfirmar, previsualitza, type Previsualitzacio } from "@/lib/correu/previsualitzacio";
-import { avisResolucioAlta, correuAlta } from "@/lib/correu/plantilles";
+import { avisResolucioAlta, dataCurta } from "@/lib/correu/plantilles";
 import { descarregaPdf, esborraPdf, pujaPdf } from "@/lib/documents";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -30,6 +33,7 @@ function missatgeBd(err: { code?: string; message?: string }): string {
   if (m.includes("ja_resolt") || m.includes("no_trobat")) return e.jaResolt;
   if (m.includes("motiu_rebuig")) return e.motiu;
   if (m.includes("enviant_ara")) return e.enviantAra;
+  if (m.includes("ja_programada")) return e.jaProgramada;
   if (m.includes("falten_documents")) return e.faltenDocuments;
   return e.generic;
 }
@@ -67,25 +71,9 @@ async function avisaSollicitant(id: string, validada: boolean, motiu?: string) {
   }
 }
 
-/** Fitxers que s'adjunten al correu d'alta: fotos, PC i FT, amb el nom que veu la Corredoria. */
-function fitxersAlta(alta: Alta) {
-  return [
-    ...alta.fotos.map((p, i) => ({ p, nom: `${alta.matricula} ${FOTOS[i] ?? i + 1}` })),
-    { p: alta.pc_path, nom: `${alta.matricula} PC` },
-    { p: alta.ft_path, nom: `${alta.matricula} FT` },
-  ].map((f) => ({ p: f.p, nom: `${f.nom}.${extensio(f.p)}` }));
-}
-
 /** El correu d'alta tal com sortirà (per previsualitzar-lo i enviar-lo). */
 function vistaAlta(config: ReturnType<typeof configCorreu>, alta: Alta, cobertura: Alta["cobertura"]) {
-  const correu = correuAlta({
-    matricula: alta.matricula,
-    marcaModel: alta.marca_model,
-    color: alta.color,
-    vin: alta.vin,
-    cobertura,
-    dataAlta: alta.data_alta,
-  });
+  const correu = correuDeAlta(alta, cobertura);
   return { correu, vista: previsualitza(config, correu, destinataris(config), fitxersAlta(alta).map((f) => f.nom)) };
 }
 
@@ -114,6 +102,33 @@ export async function validaAlta(_prev: EstatAccio, formData: FormData): Promise
   const supabase = await createClient();
   let reservat = false;
   let alta: Alta;
+
+  // Data d'alta futura: la corredoria no l'accepta. Queda validada i programada; la revisió diària l'enviarà aquell dia.
+  try {
+    const actual = await llegeixAlta(id);
+    if (decideixEnviament(actual.data_alta, avuiMadrid()) === "programa") {
+      const config = configCorreu();
+      const { vista } = vistaAlta(config, actual, cobertura as Alta["cobertura"]);
+      // Mateixa confirmació que l'enviament al moment: l'usuari veu el correu que sortirà aquell dia.
+      if (calConfirmar(formData, vista)) return { previsualitzacio: vista };
+      const { error } = await supabase.rpc("programa_alta", { p_id: id, p_cobertura: cobertura });
+      // no_futura: per a la BD ja és avui (mitjanit). No és cap error: s'envia al moment, a sota.
+      if (error && !error.message?.includes("no_futura")) {
+        console.error("Error programant l'alta", error);
+        return { error: missatgeBd(error) };
+      }
+      if (!error) {
+        await avisaSollicitant(id, true);
+        revalidatePath(RUTA);
+        revalidatePath("/admin/vehicles");
+        return { ok: t.validar.okProgramada(dataCurta(actual.data_alta)) };
+      }
+    }
+  } catch (err) {
+    console.error("Error programant l'alta", err);
+    return { error: e.generic };
+  }
+
   try {
     const config = configCorreu(); // si falta configuració, que no quedi res reservat
     const { error } = await supabase.rpc("prepara_validacio_alta", { p_id: id, p_cobertura: cobertura });

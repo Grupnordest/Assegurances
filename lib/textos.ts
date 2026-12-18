@@ -1,6 +1,11 @@
 import type { MotiuDenegacio, Rol } from "./acces";
 import type { Carrec, Departament } from "./carrecs";
 
+/** "2027-02-28" → "28/02" (estat programat). */
+const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+/** Etiqueta de l'estat d'una alta o baixa programada (enviament el dia de la data d'efecte, migració 0042). */
+export const programadaPer = (iso: string) => `Programada per al ${ddmm(iso)}`;
+
 /** Tots els textos de la interfície (català). */
 export const t = {
   correu: {
@@ -126,6 +131,9 @@ export const t = {
     rebutja: "Rebutja",
     motiuRebuig: "Motiu del rebuig",
     okValida: "Validada i enviada a la corredoria.",
+    okProgramada: (data: string) =>
+      `Validada. La data d'alta és futura: el correu a la corredoria sortirà sol el ${data} (no accepten altes amb data posterior a avui).`,
+    programada: (iso: string) => `${programadaPer(iso)}: el correu a la corredoria sortirà sol aquell dia.`,
     okRebutja: "Sol·licitud rebutjada.",
     pendent: "Pendent de confirmar: no sabem si el correu d'alta ha sortit. Mira a Elements enviats d'assegurances@.",
     enviantAra: "S'està enviant el correu d'alta a la corredoria…",
@@ -143,6 +151,7 @@ export const t = {
       documents: "No s'han pogut recuperar les fotos o els documents. Torna-ho a provar.",
       mida: "Les fotos i els documents ocupen massa per enviar-los per correu. Rebutja la sol·licitud i demana que la tornin a fer amb documents més petits.",
       enviantAra: "Aquest enviament encara està en curs. Espera un parell de minuts i torna-ho a mirar.",
+      jaProgramada: "Aquesta alta ja està validada i programada per al dia de la data d'alta.",
       faltenDocuments: "Falten el PC o la FT: Administració els ha d'afegir abans d'enviar-la.",
       generic: "No s'ha pogut fer. Torna-ho a provar.",
     },
@@ -232,6 +241,8 @@ export const t = {
     },
     nomesConsulta: "Només consulta: els canvis els fa Administració.",
     baixaEnCurs: (data: string) => `Baixa en curs amb data ${data}`,
+    /** Alta validada amb data futura (ISO): el correu a la corredoria surt aquell dia. */
+    altaProgramada: (iso: string) => programadaPer(iso),
     motius: { vs: "VS", prova: "Prova", client: "Client", demo: "DEMO", familia: "Família", personal: "Personal empresa" },
     estats: {
       sollicitat: "Sol·licitat",
@@ -316,6 +327,17 @@ export const t = {
       altaIncerta:
         "Microsoft no ha respost i no sabem si l'alta a Flota AXA ha sortit. Mira a Elements enviats d'assegurances@; si no hi és, torna-la a enviar des de la fila.",
       altaSenseDesar: "L'alta a Flota AXA ha sortit però no s'ha pogut desar. Recarrega la pàgina i no la tornis a enviar.",
+      /** Baixa amb data futura (ISO). */
+      programada: (iso: string) => `Baixa ${programadaPer(iso).toLowerCase()}`,
+      programadaDetall: (data: string) =>
+        `Baixa programada per al ${data}: l'alta a Flota AXA (Proassa) sortirà sola aquell dia. Fins llavors no s'envia res.`,
+      okProgramada: (data: string) =>
+        `Baixa programada per al ${data}. L'alta a Flota AXA s'enviarà sola aquell dia; uns dies abans es tornarà a confirmar amb el responsable.`,
+      programadaNoAbans: (data: string) =>
+        `Aquesta baixa està programada per al ${data}: no es pot enviar abans. L'enviarà la revisió diària aquell dia.`,
+      /** Avís a la previsualització d'una baixa amb data futura (ISO). */
+      sEnviara: (iso: string) => `S'enviarà el ${iso.slice(8, 10)}/${iso.slice(5, 7)}: fins llavors no surt cap correu.`,
+      senseExcel: "Falta l'Excel amb la matrícula per a Proassa: el correu no pot sortir sense. Torna-ho a provar.",
       esperantSenseAlta: (data: string) => `Baixa amb data ${data} esperant Flota AXA: encara no s'ha enviat l'alta a Proassa.`,
       esperantFlota: (data: string, alta: string) => `Baixa amb data ${data}. Esperant Flota AXA (alta enviada ${alta}).`,
       relacioJaHiEs: "La relació vigent ja inclou la matrícula: pots enviar la baixa a la corredoria.",
@@ -417,6 +439,7 @@ export const t = {
     confirmaRetira: "Vols retirar la sol·licitud de baixa?",
     retirada: "Sol·licitud retirada.",
     baixaEnCurs: (data: string) => `Baixa en tràmit amb data ${data}.`,
+    baixaProgramada: (iso: string) => `Baixa ${programadaPer(iso).toLowerCase()}.`,
     rebutjada: (comentari: string | null) => `Administració va rebutjar l'última sol·licitud${comentari ? `: ${comentari}` : "."}`,
     noPot: "Encara no està assegurat: no se'n pot demanar la baixa.",
     errors: {

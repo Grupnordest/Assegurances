@@ -40,6 +40,8 @@ type Props = {
     data_baixa: string;
     /** Quan es va enviar l'alta a Flota AXA (ISO), o null si no consta. */
     alta_flota_at: string | null;
+    /** Programada: l'alta a Flota AXA (i després la baixa) sortirà el dia de la baixa. */
+    programada?: boolean;
     /** La relació vigent ja conté la matrícula. */
     relacio_hi_es: boolean;
     extorn_esperat: number | null;
@@ -52,6 +54,8 @@ type Props = {
   sollicitud?: { id: string; data_baixa: string; motiu: string | null; qui: string } | null;
   /** El vehicle ja té la pòlissa AXA (PDF) desada. */
   tePolissa: boolean;
+  /** Alta validada amb data futura: el correu a la corredoria surt el dia de la data d'alta. */
+  altaProgramada?: boolean;
   /** Validadors: es veu la fitxa però cap formulari ni acció. */
   nomesLectura?: boolean;
 };
@@ -61,7 +65,7 @@ const eur = new Intl.NumberFormat("ca-ES", { style: "currency", currency: "EUR" 
 const dataHoraCurta = new Intl.DateTimeFormat("ca-ES", { dateStyle: "short", timeZone: "Europe/Madrid" });
 const data = (s: string | null) => (s ? s.split("-").reverse().join("/") : "—");
 
-export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda, capVendesVn, avui, baixa, sollicitud = null, tePolissa, nomesLectura = false }: Props) {
+export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda, capVendesVn, avui, baixa, sollicitud = null, tePolissa, altaProgramada = false, nomesLectura = false }: Props) {
   const [estat, accio, pendent] = useActionState<EstatClassificacio, FormData>(classificaVehicle, {});
   const tv = t.vehicles;
   // Camps controlats: React 19 buida els formularis no controlats després de cada acció,
@@ -100,7 +104,12 @@ export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <span className="font-semibold">{v.matricula}</span>
         <span className="text-sm text-gray-600">{v.marca_model ?? "—"}</span>
-        <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-700">{tv.estats[v.estat]}</span>
+        <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
+          {altaProgramada && v.data_alta ? tv.altaProgramada(v.data_alta) : tv.estats[v.estat]}
+        </span>
+        {baixa?.programada && (
+          <span className="rounded bg-blue-50 px-2 py-0.5 text-xs text-blue-900">{tv.baixa.programada(baixa.data_baixa)}</span>
+        )}
         {v.pendent && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{tv.pendents}</span>}
         {!tePolissa && (v.estat === "assegurat" || v.estat === "baixa_enviada") && (
           <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{tv.polissaPendent}</span>
@@ -117,7 +126,11 @@ export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda
       {nomesLectura ? (
         baixa && (
           <p className="text-xs text-gray-600">
-            {baixa.estat === "enviada" ? tv.baixa.enviada(data(baixa.data_baixa)) : tv.baixaEnCurs(data(baixa.data_baixa))}
+            {baixa.estat === "enviada"
+              ? tv.baixa.enviada(data(baixa.data_baixa))
+              : baixa.programada
+                ? tv.baixa.programada(baixa.data_baixa)
+                : tv.baixaEnCurs(data(baixa.data_baixa))}
           </p>
         )
       ) : (
@@ -128,6 +141,7 @@ export default function FilaVehicle({ vehicle: v, usuaris, centres, capPostvenda
           dataBaixa={data(baixa.data_baixa)}
           altaFlota={baixa.alta_flota_at ? dataHoraCurta.format(new Date(baixa.alta_flota_at)) : null}
           relacioHiEs={baixa.relacio_hi_es}
+          programada={baixa.programada}
         />
       )}
       {baixa && baixa.estat !== "enviada" && baixa.estat !== "esperant_flota" &&

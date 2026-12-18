@@ -1,7 +1,7 @@
 import { dataCurta } from "@/lib/correu/plantilles";
 import { avuiMadrid } from "@/lib/dies-laborables";
 import { createClient } from "@/lib/supabase/server";
-import { t } from "@/lib/textos";
+import { programadaPer, t } from "@/lib/textos";
 import { exigeixUsuariActiu } from "@/lib/usuari-actual";
 import { esAssessorVenda } from "@/lib/carrecs";
 import { motiusPermesos } from "@/lib/altes/regles";
@@ -16,6 +16,7 @@ type Meva = {
   estat: keyof typeof t.vehicles.estats;
   data_alta: string | null;
   motiu_rebuig: string | null;
+  enviament_alta: "enviant" | "programat" | null;
 };
 
 export default async function AltesPage() {
@@ -25,7 +26,7 @@ export default async function AltesPage() {
     supabase.from("centres").select("id, nom").order("id").returns<{ id: number; nom: string }[]>(),
     supabase
       .from("vehicles_assegurats")
-      .select("id, matricula, estat, data_alta, motiu_rebuig")
+      .select("id, matricula, estat, data_alta, motiu_rebuig, enviament_alta")
       .eq("sollicitant_id", usuari.id)
       .order("created_at", { ascending: false })
       .limit(20)
@@ -59,7 +60,7 @@ export default async function AltesPage() {
           <ul className="space-y-2 text-sm text-gray-700">
             {meves.map((m) => (
               <li key={m.id}>
-                {ta.fila(m.matricula, m.data_alta ? dataCurta(m.data_alta) : "—", t.vehicles.estats[m.estat])}
+                {ta.fila(m.matricula, m.data_alta ? dataCurta(m.data_alta) : "—", m.enviament_alta === "programat" && m.data_alta ? programadaPer(m.data_alta) : t.vehicles.estats[m.estat])}
                 {m.motiu_rebuig && <span className="block text-red-800">{ta.rebutjada(m.motiu_rebuig)}</span>}
               </li>
             ))}

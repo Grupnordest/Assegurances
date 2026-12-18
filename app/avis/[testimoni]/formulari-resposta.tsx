@@ -7,10 +7,12 @@ import { respostaAmbSessio, respostaPerEnllac, type EstatResposta } from "./acti
 const boto = "min-h-11 rounded-md px-4 font-medium disabled:opacity-60";
 
 const ETIQUETES: Record<TipusAvis, Record<Resposta, string>> = {
-  set_dies: { baixa: "Ja es pot donar de baixa", mante_fins: "Encara el necessito fins al…", mante: "" },
-  data_prevista: { baixa: "Ja es pot donar de baixa", mante_fins: "Encara el necessito fins al…", mante: "" },
-  demo_4m: { baixa: "Donar-lo de baixa", mante_fins: "Es manté fins al…", mante: "" },
-  vs_12m: { baixa: "Donar-lo de baixa", mante: "Es manté", mante_fins: "" },
+  set_dies: { baixa: "Ja es pot donar de baixa", mante_fins: "Encara el necessito fins al…", mante: "", reprograma: "" },
+  data_prevista: { baixa: "Ja es pot donar de baixa", mante_fins: "Encara el necessito fins al…", mante: "", reprograma: "" },
+  demo_4m: { baixa: "Donar-lo de baixa", mante_fins: "Es manté fins al…", mante: "", reprograma: "" },
+  vs_12m: { baixa: "Donar-lo de baixa", mante: "Es manté", mante_fins: "", reprograma: "" },
+  // Reconfirmació d'una baixa programada: confirmar la data (sense data nova) o canviar-la.
+  confirma_baixa: { baixa: "Sí, es dona de baixa el dia previst", reprograma: "No, canvia la data de baixa al…", mante: "", mante_fins: "" },
 };
 
 /** Formulari de resposta a un Avís: per enllaç (testimoni) o des de la safata (avisId amb sessió). */
@@ -38,8 +40,8 @@ export default function FormulariResposta({
   );
   const opcions = (Object.keys(ETIQUETES[tipus]) as Resposta[]).filter((r) => ETIQUETES[tipus][r]);
   const [resposta, setResposta] = useState<Resposta>(inicial && opcions.includes(inicial) ? inicial : opcions[0]);
-  const ambData = resposta !== "mante";
-  const minim = resposta === "mante_fins" ? dema : avui;
+  const ambData = resposta !== "mante" && !(tipus === "confirma_baixa" && resposta === "baixa");
+  const minim = resposta === "mante_fins" || resposta === "reprograma" ? dema : avui;
   const unAny = sumaDies(avui, MAX_DIES_MANTE);
   const limitFins = maxim && maxim < unAny ? maxim : unAny;
 
@@ -59,14 +61,14 @@ export default function FormulariResposta({
       </fieldset>
       {ambData && (
         <label className="block space-y-1">
-          <span className="block text-sm text-gray-600">{resposta === "baixa" ? "Data de baixa" : "Fins al"}</span>
+          <span className="block text-sm text-gray-600">{resposta === "baixa" ? "Data de baixa" : resposta === "reprograma" ? "Nova data de baixa" : "Fins al"}</span>
           <input
             key={resposta}
             type="date"
             name="data"
             required
             min={minim}
-            max={resposta === "mante_fins" ? limitFins : undefined}
+            max={resposta === "mante_fins" ? limitFins : resposta === "reprograma" ? unAny : undefined}
             defaultValue={minim}
             className="w-full rounded-md border bg-white px-3 py-2 sm:w-auto"
           />

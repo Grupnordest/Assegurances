@@ -6,7 +6,9 @@ import { enviaBaixaAmbRelacio, enviaBaixesDeRelacio, relacioVal } from "@/lib/ba
 import { destinataris, destinatarisProassa } from "@/lib/correu/config";
 import { configCorreu, enviaCorreu, ErrorCorreu } from "@/lib/correu/graph";
 import { calConfirmar, previsualitza, type Previsualitzacio } from "@/lib/correu/previsualitzacio";
-import { correuAltaFlotaAxa, correuAnullacio, correuBaixa, dataCurta } from "@/lib/correu/plantilles";
+import { correuAnullacio, correuBaixa, dataCurta } from "@/lib/correu/plantilles";
+import { decideixEnviament } from "@/lib/enviaments/programats";
+import { altaFlotaAxa, faltaExcelAltaFlota } from "@/lib/flota/alta-flota-axa";
 import { avuiMadrid } from "@/lib/dies-laborables";
 import { descarregaPdf, esborraPdf, pujaPdf } from "@/lib/documents";
 import { extornEsperat } from "@/lib/extorns/calcula";
@@ -48,6 +50,16 @@ async function revertir(supabase: Supabase, fn: string, args: Record<string, unk
   } catch (err) {
     console.error(`Error a ${fn}`, args, err);
   }
+}
+
+/** Valor de `programada` que ha desat la BD (trigger de la 0042). En cas de dubte, programada: mai s'envia abans d'hora. */
+async function baixaProgramada(supabase: Supabase, baixaId: string): Promise<boolean> {
+  const { data, error } = await supabase.from("baixes").select("programada").eq("id", baixaId).maybeSingle<{ programada: boolean }>();
+  if (error || !data) {
+    console.error("No s'ha pogut llegir si la baixa és programada", baixaId, error);
+    return true;
+  }
+  return data.programada;
 }
 
 /** Puja la Relació de Flota VO (PDF d'AXA o Excel de Proassa). La vigent és la de data d'AXA més recent. */
@@ -121,14 +133,17 @@ export async function donaDeBaixa(_prev: EstatAccio, formData: FormData): Promis
     const config = configCorreu();
     const dest = destinatarisProassa(config);
     if (!dest) return { error: e.senseProassa };
-    const correu = correuAltaFlotaAxa({
+    const { correu, adjunts } = altaFlotaAxa({
       matricula: vehicle.matricula,
       marcaModel: vehicle.marca_model,
       data: dataBaixa,
       signatura: config.signatura,
     });
-    // Res no es desa ni s'envia fins que l'usuari ha vist aquest correu exacte.
-    const vista = previsualitza(config, correu, dest);
+    // Sense l'Excel amb la matrícula, Proassa no pot donar l'alta: no surt.
+    if (faltaExcelAltaFlota(vehicle.matricula, adjunts)) return { error: t.vehicles.baixa.senseExcel };
+    // Res no es desa ni s'envia fins que l'usuari ha vist aquest correu exacte (amb l'Excel adjunt).
+    const futura = decideixEnviament(dataBaixa, avuiMadrid()) === "programa";
+    const vista = previsualitza(config, correu, dest, adjunts.map((a) => a.nom), futura ? t.vehicles.baixa.sEnviara(dataBaixa) : undefined);
     if (calConfirmar(formData, vista)) return { previsualitzacio: vista };
 
     const { data: reserva, error: errP } = await supabase.rpc("prepara_baixa_flota", {
@@ -142,8 +157,19 @@ export async function donaDeBaixa(_prev: EstatAccio, formData: FormData): Promis
     }
     baixaId = String(reserva);
 
+    // Mana la BD: el trigger marca `programada` amb avui_madrid(). Es llegeix després d'inserir perquè una
+    // diferència de dia (mitjanit) no deixi la baixa sense programar i sense enviar.
+    if (await baixaProgramada(supabase, baixaId)) {
+      const programada = baixaId;
+      baixaId = null;
+      const { error: errS } = await supabase.rpc("aprova_sollicituds_baixa", { p_vehicle: id, p_baixa: programada });
+      if (errS) console.error("No s'ha pogut aprovar la sol·licitud de baixa", id, errS);
+      revalidatePath("/admin/vehicles");
+      return { ok: t.vehicles.baixa.okProgramada(dataCurta(dataBaixa)) };
+    }
+
     try {
-      await enviaCorreu(correu, [], dest);
+      await enviaCorreu(correu, adjunts, dest);
     } catch (err) {
       console.error("Error enviant l'alta a Flota AXA", baixaId, err);
       if (err instanceof ErrorCorreu && err.incert) {
@@ -188,26 +214,36 @@ export async function enviaAltaFlota(_prev: EstatAccio, formData: FormData): Pro
   try {
     const { data: b, error: errB } = await supabase
       .from("baixes")
-      .select("data_baixa, estat, vehicles_assegurats!inner(matricula, marca_model)")
+      .select("data_baixa, estat, programada, vehicles_assegurats!inner(matricula, marca_model)")
       .eq("id", baixaId)
-      .single<{ data_baixa: string; estat: string; vehicles_assegurats: { matricula: string; marca_model: string | null } }>();
+      .single<{
+        data_baixa: string;
+        estat: string;
+        programada: boolean;
+        vehicles_assegurats: { matricula: string; marca_model: string | null };
+      }>();
     if (errB) throw errB;
     if (b.estat !== "esperant_flota") return { error: e.estatBaixa };
+    // Una baixa programada no es pot enviar abans d'hora: l'enviarà la revisió diària aquell dia.
+    if (b.programada && decideixEnviament(b.data_baixa, avuiMadrid()) === "programa") {
+      return { error: t.vehicles.baixa.programadaNoAbans(dataCurta(b.data_baixa)) };
+    }
 
     const config = configCorreu();
     const dest = destinatarisProassa(config);
     if (!dest) return { error: e.senseProassa };
-    const correu = correuAltaFlotaAxa({
+    const { correu, adjunts } = altaFlotaAxa({
       matricula: b.vehicles_assegurats.matricula,
       marcaModel: b.vehicles_assegurats.marca_model,
       data: dataEnviament(b.data_baixa, avuiMadrid()),
       signatura: config.signatura,
     });
-    const vista = previsualitza(config, correu, dest);
+    if (faltaExcelAltaFlota(b.vehicles_assegurats.matricula, adjunts)) return { error: t.vehicles.baixa.senseExcel };
+    const vista = previsualitza(config, correu, dest, adjunts.map((a) => a.nom));
     if (calConfirmar(formData, vista)) return { previsualitzacio: vista };
 
     try {
-      await enviaCorreu(correu, [], dest);
+      await enviaCorreu(correu, adjunts, dest);
     } catch (err) {
       console.error("Error reenviant l'alta a Flota AXA", baixaId, err);
       return { error: err instanceof ErrorCorreu && err.incert ? t.vehicles.baixa.altaIncerta : e.correuAlta };

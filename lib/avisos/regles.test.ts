@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { avisQueToca, passaEscalat, respostesDe, sumaMesos, type AvisPrevi, type VehicleAvis } from "./regles";
+import {
+  avisConfirmaBaixaQueToca,
+  avisQueToca,
+  clauConfirmaBaixa,
+  DIES_ANTELACIO_BAIXA,
+  passaEscalat,
+  respostesDe,
+  sumaMesos,
+  type AvisPrevi,
+  type VehicleAvis,
+} from "./regles";
 import { esTestimoni, hashTestimoni, nouTestimoni } from "./testimoni";
 
 const v = (o: Partial<VehicleAvis>): VehicleAvis => ({
@@ -107,5 +117,45 @@ describe("revisió: avisos que no han de bloquejar i dates", () => {
     expect(esDataMante("2027-11-24", "2026-11-22")).toBe(false);
     expect(esDataMante("2026-02-30", "2026-01-01")).toBe(false);
     expect(esDataMante("9999-12-31", "2026-11-22")).toBe(false);
+  });
+});
+
+describe("avisConfirmaBaixaQueToca (reconfirmació de baixes programades)", () => {
+  const b = { id: "b1", data_baixa: "2027-02-28", programada: true, creada: "2026-12-18" };
+
+  it("fa servir els mateixos dies d'antelació que l'avís puntual (7)", () => {
+    expect(DIES_ANTELACIO_BAIXA).toBe(7);
+  });
+  it("no pregunta abans del període d'antelació", () => {
+    expect(avisConfirmaBaixaQueToca(b, [], "2027-02-20")).toBeNull();
+  });
+  it("pregunta quan falten 7 dies o menys", () => {
+    expect(avisConfirmaBaixaQueToca(b, [], "2027-02-21")).toEqual({ tipus: "confirma_baixa", clau: clauConfirmaBaixa("b1", "2027-02-28") });
+  });
+  it("el dia de la baixa ja no pregunta (s'envia)", () => {
+    expect(avisConfirmaBaixaQueToca(b, [], "2027-02-28")).toBeNull();
+  });
+  it("un sol cop per data", () => {
+    const previ = { clau: clauConfirmaBaixa("b1", "2027-02-28"), estat: "resolt" as const, resposta: "baixa" as const, resolt_at: "2027-02-22T09:00:00Z" };
+    expect(avisConfirmaBaixaQueToca(b, [previ], "2027-02-23")).toBeNull();
+  });
+  it("reprogramada amb data nova: torna a preguntar uns dies abans de la nova data", () => {
+    const previ = { clau: clauConfirmaBaixa("b1", "2027-02-28"), estat: "resolt" as const, resposta: "reprograma" as const, resolt_at: "2027-02-22T09:00:00Z" };
+    const nova = { ...b, data_baixa: "2027-04-15" };
+    expect(avisConfirmaBaixaQueToca(nova, [previ], "2027-03-01")).toBeNull();
+    expect(avisConfirmaBaixaQueToca(nova, [previ], "2027-04-08")?.clau).toBe(clauConfirmaBaixa("b1", "2027-04-15"));
+  });
+  it("no torna a preguntar si la data nova ja és dins del període (s'acaba de decidir)", () => {
+    const previ = { clau: clauConfirmaBaixa("b1", "2027-02-28"), estat: "resolt" as const, resposta: "reprograma" as const, resolt_at: "2027-02-22T09:00:00Z" };
+    expect(avisConfirmaBaixaQueToca({ ...b, data_baixa: "2027-02-25" }, [previ], "2027-02-23")).toBeNull();
+  });
+  it("baixa demanada ja dins del període: no es pregunta", () => {
+    expect(avisConfirmaBaixaQueToca({ ...b, creada: "2027-02-24" }, [], "2027-02-25")).toBeNull();
+  });
+  it("no programada (alta ja enviada): res", () => {
+    expect(avisConfirmaBaixaQueToca({ ...b, programada: false }, [], "2027-02-25")).toBeNull();
+  });
+  it("respostes: confirmar o reprogramar", () => {
+    expect(respostesDe("confirma_baixa")).toEqual(["baixa", "reprograma"]);
   });
 });

@@ -256,6 +256,7 @@ export function FormulariEsperantFlota({
   dataBaixa,
   altaFlota,
   relacioHiEs,
+  programada = false,
 }: {
   baixaId: string;
   /** dd/mm/aaaa */
@@ -264,12 +265,16 @@ export function FormulariEsperantFlota({
   altaFlota: string | null;
   /** La relació vigent ja conté la matrícula. */
   relacioHiEs: boolean;
+  /** Data futura: l'alta a Flota AXA sortirà sola aquell dia (no es pot enviar abans). */
+  programada?: boolean;
 }) {
   const [estatC, accioC, pendentC] = useActionState<EstatAccio, FormData>(cancelaBaixaPendent, {});
   return (
     <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
-      <p className="text-amber-900">{altaFlota ? tb.esperantFlota(dataBaixa, altaFlota) : tb.esperantSenseAlta(dataBaixa)}</p>
-      {!altaFlota && <BotoCorreuBaixa baixaId={baixaId} accio={enviaAltaFlota} text={tb.enviaAlta} />}
+      <p className="text-amber-900">
+        {altaFlota ? tb.esperantFlota(dataBaixa, altaFlota) : programada ? tb.programadaDetall(dataBaixa) : tb.esperantSenseAlta(dataBaixa)}
+      </p>
+      {!altaFlota && !programada && <BotoCorreuBaixa baixaId={baixaId} accio={enviaAltaFlota} text={tb.enviaAlta} />}
       {relacioHiEs && (
         <>
           <p className="text-gray-700">{tb.relacioJaHiEs}</p>

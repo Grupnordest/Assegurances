@@ -181,7 +181,7 @@ export function avisFaltenDocuments(p: { matricula: string; falten: string[]; so
   };
 }
 
-export type TipusAvisCorreu = "set_dies" | "data_prevista" | "vs_12m" | "demo_4m";
+export type TipusAvisCorreu = "set_dies" | "data_prevista" | "vs_12m" | "demo_4m" | "confirma_baixa";
 
 /** Avís al Responsable (o escalat) amb els dos enllaços de resposta (FR-13, FR-14, FR-15, FR-16, FR-32). */
 export function correuAvis(p: {
@@ -190,6 +190,8 @@ export function correuAvis(p: {
   marcaModel: string | null;
   dataAlta: string | null;
   dataPrevista: string | null;
+  /** confirma_baixa: data de la baixa programada. */
+  dataBaixa?: string | null;
   /** Escalat: nom de qui no ha respost. */
   senseResposta?: string | null;
   enllac: string;
@@ -201,9 +203,12 @@ export function correuAvis(p: {
     data_prevista: `Ha arribat la data prevista de baixa del ${vehicle}${p.dataPrevista ? ` (${dataCurta(p.dataPrevista)})` : ""}. Es pot donar de baixa?`,
     vs_12m: `El VS ${vehicle} està assegurat${desDe}. El donem de baixa o es manté?`,
     demo_4m: `El ${vehicle} està assegurat${desDe} i no té data prevista de baixa. El donem de baixa o es manté?`,
+    confirma_baixa: `La baixa del ${vehicle} està programada per al ${p.dataBaixa ? dataCurta(p.dataBaixa) : "—"}. Ho confirmes? Si no respons, la baixa s'enviarà aquell dia.`,
   }[p.tipus];
   const opcions =
-    p.tipus === "vs_12m"
+    p.tipus === "confirma_baixa"
+      ? [`- Sí, es dona de baixa aquell dia: ${p.enllac}?r=baixa`, `- No, canvia la data de baixa: ${p.enllac}?r=reprograma`]
+      : p.tipus === "vs_12m"
       ? [`- Donar-lo de baixa: ${p.enllac}?r=baixa`, `- Es manté: ${p.enllac}?r=mante`]
       : p.tipus === "demo_4m"
         ? [`- Donar-lo de baixa: ${p.enllac}?r=baixa`, `- Es manté fins a una data: ${p.enllac}?r=mante_fins`]
@@ -336,6 +341,30 @@ export function correuBaixesRelacio(p: {
         : []),
       "",
       p.enllac,
+      "",
+      "Control d'assegurances",
+    ].join("\n"),
+  };
+}
+
+/** Resum a Administració dels enviaments programats que ha fet la revisió diària (altes i baixes amb data d'avui). */
+export function correuEnviamentsProgramats(p: {
+  altes: { matricula: string; resultat: "enviada" | "fallida" | "incerta" }[];
+  baixes: { matricula: string; resultat: "enviada" | "fallida" | "incerta" }[];
+  enllac: string;
+}): Correu {
+  const linia = (x: { matricula: string; resultat: string }) =>
+    `- ${x.matricula}: ${x.resultat === "enviada" ? "enviat" : x.resultat === "incerta" ? "no se sap si ha sortit (mira Elements enviats)" : "no ha sortit; es tornarà a provar demà"}`;
+  return {
+    assumpte: "Enviaments programats d'avui",
+    cos: [
+      "Hola,",
+      "",
+      "La revisió diària ha enviat els correus programats per a avui (data d'efecte d'avui):",
+      ...(p.altes.length ? ["", "Altes a la corredoria (Masnou):", ...p.altes.map(linia)] : []),
+      ...(p.baixes.length ? ["", "Altes a Flota AXA per baixa de tot risc (Proassa):", ...p.baixes.map(linia)] : []),
+      "",
+      `Detall: ${p.enllac}`,
       "",
       "Control d'assegurances",
     ].join("\n"),

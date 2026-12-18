@@ -1,8 +1,9 @@
 /** Regles pures dels Avisos (PRD FR-13, FR-14, FR-15, FR-16, FR-32). Dates "YYYY-MM-DD" (Madrid). */
 import { avuiMadrid, diesLaborablesDes } from "../dies-laborables";
 
-export type TipusAvis = "set_dies" | "data_prevista" | "vs_12m" | "demo_4m";
-export type Resposta = "baixa" | "mante" | "mante_fins";
+export type TipusAvis = "set_dies" | "data_prevista" | "vs_12m" | "demo_4m" | "confirma_baixa";
+/** "reprograma": només per a "confirma_baixa" (no es dona de baixa aquell dia: nova data). */
+export type Resposta = "baixa" | "mante" | "mante_fins" | "reprograma";
 
 export type VehicleAvis = {
   motiu: string | null;
@@ -27,6 +28,11 @@ export const MESOS_VS = 12;
 export const MESOS_REPETICIO_VS = 3;
 /** "Es manté fins al": com a molt un any (evita silenciar un vehicle per sempre). */
 export const MAX_DIES_MANTE = 366;
+/**
+ * Dies d'antelació amb què es torna a preguntar al responsable si confirma una baixa programada.
+ * Els mateixos dies que l'avís puntual actual (DIES_PUNTUAL, 7): no hi ha cap altra constant d'antelació.
+ */
+export const DIES_ANTELACIO_BAIXA = DIES_PUNTUAL;
 
 /** Data "YYYY-MM-DD" que existeix al calendari. */
 export function esDataReal(s: unknown): s is string {
@@ -110,5 +116,45 @@ export function passaEscalat(
 
 /** Respostes possibles de cada tipus d'Avís. */
 export function respostesDe(tipus: TipusAvis): Resposta[] {
+  if (tipus === "confirma_baixa") return ["baixa", "reprograma"];
   return tipus === "vs_12m" ? ["baixa", "mante"] : ["baixa", "mante_fins"];
+}
+
+export type BaixaProgramada = {
+  id: string;
+  data_baixa: string;
+  programada: boolean;
+  /** Dia (Madrid) en què es va demanar la baixa. */
+  creada: string;
+};
+
+/** Avís de reconfirmació previ (clau "confirma_baixa:<baixa>:<data>"). */
+export type AvisConfirmaPrevi = { clau: string; estat: AvisPrevi["estat"]; resposta: Resposta | null; resolt_at: string | null };
+
+export const clauConfirmaBaixa = (baixaId: string, data: string) => `confirma_baixa:${baixaId}:${data}`;
+
+/**
+ * Cal tornar a preguntar si es confirma una baixa programada? Quan falten DIES_ANTELACIO_BAIXA dies o menys
+ * (i encara no és el dia: aquell dia ja s'envia), un sol cop per data. No es pregunta si la data l'ha triada
+ * el responsable (en demanar la baixa o en reprogramar-la) ja dins del període d'antelació: acaba de decidir-ho.
+ */
+export function avisConfirmaBaixaQueToca(
+  b: BaixaProgramada,
+  previs: AvisConfirmaPrevi[],
+  avui: string,
+): { tipus: "confirma_baixa"; clau: string } | null {
+  if (!b.programada || b.data_baixa <= avui) return null;
+  const inici = sumaDies(b.data_baixa, -DIES_ANTELACIO_BAIXA);
+  if (inici > avui) return null;
+  const clau = clauConfirmaBaixa(b.id, b.data_baixa);
+  if (previs.some((a) => a.clau === clau)) return null;
+  if (previs.some((a) => a.estat === "pendent")) return null;
+  // Darrera decisió: la reprogramació més recent o, si no n'hi ha, el dia que es va demanar la baixa.
+  const reprogramacions = previs
+    .filter((a) => a.resposta === "reprograma" && a.resolt_at)
+    .map((a) => avuiMadrid(new Date(a.resolt_at!)))
+    .sort();
+  const decidida = reprogramacions.at(-1) ?? b.creada;
+  if (decidida >= inici) return null;
+  return { tipus: "confirma_baixa", clau };
 }

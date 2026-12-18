@@ -3,7 +3,6 @@ import { destinatarisAvis, destinatarisProassa } from "../correu/config";
 import { configCorreu, enviaCorreu, ErrorCorreu } from "../correu/graph";
 import {
   correuAltaFlotaAvis,
-  correuAltaFlotaAxa,
   correuAvis,
   correuResumIncidencies,
   type Correu,
@@ -15,7 +14,10 @@ import { t } from "../textos";
 import { llistaIncidencies, NOM_TIPUS } from "../incidencies/llista";
 import { extornEsperat } from "../extorns/calcula";
 import { createAdminClient } from "../supabase/admin";
+import { enviaProgramats, type ResultatProgramats } from "../enviaments/servidor";
+import { altaFlotaAxa, faltaExcelAltaFlota } from "../flota/alta-flota-axa";
 import {
+  avisConfirmaBaixaQueToca,
   avisQueToca,
   esDataMante,
   esDataReal,
@@ -99,7 +101,17 @@ type VehicleRevisio = {
   validat_per: string | null;
 };
 
-export type ResultatRevisio = { creats: number; escalats: number; excepcions: number; errors: number };
+export type ResultatRevisio = {
+  creats: number;
+  escalats: number;
+  excepcions: number;
+  errors: number;
+  /** Enviaments programats (altes i baixes amb data d'efecte avui) que s'han fet en aquesta revisió. */
+  programats?: { enviats: number; fallits: number; incerts: number };
+};
+
+/** Baixa programada (data futura, alta a Flota AXA encara no enviada), per a la reconfirmació. */
+type BaixaProgramadaRevisio = { id: string; vehicle_id: string; data_baixa: string; created_at: string };
 
 /** Revisió diària (FR-13, FR-14, FR-15, FR-16, FR-32). Idempotent: es pot executar diverses vegades. */
 export async function revisaAvisos(ara = new Date()): Promise<ResultatRevisio> {
@@ -108,6 +120,20 @@ export async function revisaAvisos(ara = new Date()): Promise<ResultatRevisio> {
   const r: ResultatRevisio = { creats: 0, escalats: 0, excepcions: 0, errors: 0 };
   const usuaris = await usuarisActius(admin);
   const admins = [...usuaris.values()].filter((u) => u.admin);
+
+  // 0. Enviaments programats: altes i baixes amb data d'efecte avui (o d'abans, si una revisió no es va fer).
+  try {
+    const p: ResultatProgramats = await enviaProgramats(admin, avui, (c) => avisaAdmins(c, admin), `${urlApp()}/admin/vehicles?veure=tots`);
+    const tots = [...p.altes, ...p.baixes];
+    r.programats = {
+      enviats: tots.filter((x) => x.resultat === "enviada").length,
+      fallits: tots.filter((x) => x.resultat === "fallida").length,
+      incerts: tots.filter((x) => x.resultat === "incerta").length,
+    };
+  } catch (err) {
+    console.error("Error als enviaments programats", err);
+    r.errors++;
+  }
 
   const [{ data: vehicles, error: errV }, { data: baixes, error: errB }, { data: avisos, error: errA }] = await Promise.all([
     admin
@@ -122,12 +148,30 @@ export async function revisaAvisos(ara = new Date()): Promise<ResultatRevisio> {
       .returns<{ vehicle_id: string }[]>(),
     admin
       .from("avisos")
-      .select("id, vehicle_id, tipus, clau, estat, resposta, resolt_at, nivell, enviat_at, escalat_at")
-      .returns<(AvisPrevi & { id: string; vehicle_id: string; nivell: number; enviat_at: string; escalat_at: string | null })[]>(),
+      .select("id, vehicle_id, tipus, clau, estat, resposta, resolt_at, nivell, enviat_at, escalat_at, baixa_id")
+      .returns<
+        (AvisPrevi & {
+          id: string;
+          vehicle_id: string;
+          nivell: number;
+          enviat_at: string;
+          escalat_at: string | null;
+          baixa_id: string | null;
+        })[]
+      >(),
   ]);
   if (errV) throw errV;
   if (errB) throw errB;
   if (errA) throw errA;
+  const { data: programades, error: errP } = await admin
+    .from("baixes")
+    .select("id, vehicle_id, data_baixa, created_at")
+    .eq("estat", "esperant_flota")
+    .eq("programada", true)
+    .is("alta_flota_at", null)
+    .returns<BaixaProgramadaRevisio[]>();
+  if (errP) throw errP;
+  const programadaPerId = new Map(programades.map((b) => [b.id, b]));
   const perId = new Map(vehicles.map((v) => [v.id, v]));
   const ambBaixa = new Set(baixes.map((b) => b.vehicle_id));
 
@@ -137,8 +181,10 @@ export async function revisaAvisos(ara = new Date()): Promise<ResultatRevisio> {
       const v = perId.get(a.vehicle_id);
       const accio = passaEscalat(a, ara);
       if (!accio) continue;
+      // Reconfirmació d'una baixa programada: només té sentit mentre la baixa continua programada.
+      const programada = a.tipus === "confirma_baixa" && a.baixa_id ? programadaPerId.get(a.baixa_id) : undefined;
       // Si el vehicle ja no està assegurat o té baixa en curs, l'Avís ja no té sentit.
-      if (!v || ambBaixa.has(a.vehicle_id)) {
+      if (!v || (a.tipus === "confirma_baixa" ? !programada : ambBaixa.has(a.vehicle_id))) {
         await admin.from("avisos").update({ estat: "cancelat" }).eq("id", a.id).eq("estat", "pendent");
         continue;
       }
@@ -165,6 +211,7 @@ export async function revisaAvisos(ara = new Date()): Promise<ResultatRevisio> {
             marcaModel: v.marca_model,
             dataAlta: v.data_alta,
             dataPrevista: v.data_prevista_baixa,
+            dataBaixa: programada?.data_baixa ?? null,
             senseResposta: responsable?.nom ?? "El Responsable",
             enllac,
           }),
@@ -230,6 +277,55 @@ export async function revisaAvisos(ara = new Date()): Promise<ResultatRevisio> {
       r.creats++;
     } catch (err) {
       console.error("Error creant l'avís", v.matricula, err);
+      r.errors++;
+    }
+  }
+
+  // 3. Reconfirmació de baixes programades: uns dies abans de la data es torna a preguntar al responsable.
+  //    Si confirma (o no respon), la baixa surt aquell dia; si no, tria una data nova i continua programada.
+  for (const b of programades) {
+    if (r.creats >= MAX_NOUS_PER_REVISIO) break;
+    try {
+      const v = perId.get(b.vehicle_id);
+      if (!v) continue;
+      const previs = actuals.filter((a) => a.vehicle_id === b.vehicle_id);
+      const toca = avisConfirmaBaixaQueToca(
+        { id: b.id, data_baixa: b.data_baixa, programada: true, creada: avuiMadrid(new Date(b.created_at)) },
+        // Les reconfirmacions d'aquesta baixa (clau amb l'id) i qualsevol avís pendent del vehicle.
+        previs.filter((a) => a.clau.startsWith(`confirma_baixa:${b.id}:`) || a.estat === "pendent"),
+        avui,
+      );
+      if (!toca) continue;
+      const responsable = v.responsable_efectiu_id ? usuaris.get(v.responsable_efectiu_id) : undefined;
+      const dest = responsable ? [responsable] : admins;
+      const { data: nou, error } = await admin
+        .from("avisos")
+        .insert({ vehicle_id: v.id, tipus: toca.tipus, clau: toca.clau, baixa_id: b.id, enviat_at: ara.toISOString() })
+        .select("id")
+        .single<{ id: string }>();
+      if (error) {
+        if (error.code === "23505") continue;
+        throw error;
+      }
+      const enviats = await enviaAvisA(admin, nou.id, dest, (enllac) =>
+        correuAvis({
+          tipus: "confirma_baixa",
+          matricula: v.matricula,
+          marcaModel: v.marca_model,
+          dataAlta: v.data_alta,
+          dataPrevista: v.data_prevista_baixa,
+          dataBaixa: b.data_baixa,
+          enllac,
+        }),
+      );
+      if (enviats === 0) {
+        await admin.from("avisos").delete().eq("id", nou.id);
+        r.errors++;
+        continue;
+      }
+      r.creats++;
+    } catch (err) {
+      console.error("Error creant la reconfirmació de baixa", b.id, err);
       r.errors++;
     }
   }
@@ -307,6 +403,11 @@ const M = {
   okBaixa: (d: string) =>
     `Fet: baixa amb data ${d} registrada i alta demanada a Flota AXA. S'enviarà a la corredoria quan Flota AXA confirmi l'alta.`,
   okBaixaSenseAlta: (d: string) => `Fet: baixa amb data ${d} registrada. Administració enviarà l'alta a Flota AXA.`,
+  okBaixaProgramada: (d: string) =>
+    `Fet: baixa programada per al ${d}. No s'envia res fins aquell dia; uns dies abans et demanarem que la confirmis.`,
+  okConfirmaBaixa: (d: string) => `Fet: la baixa es manté per al ${d}. S'enviarà aquell dia.`,
+  okReprograma: (d: string) => `Fet: la baixa queda programada per al ${d}.`,
+  noProgramada: "Aquesta baixa ja no està programada (s'ha enviat o anul·lat).",
   okMante: "Fet: es manté assegurat.",
   okManteFins: (d: string) => `Fet: es manté fins al ${d}. T'avisarem aquell dia.`,
 };
@@ -344,6 +445,32 @@ export async function respon(
     if (!obert || !respostesDe(a.tipus).includes(resposta)) return { error: M.resolt };
     const v = a.vehicles_assegurats;
 
+    // Reconfirmació d'una baixa programada: es confirma la data, o es reprograma amb una data nova (futura).
+    if (a.tipus === "confirma_baixa") {
+      if (resposta === "baixa") {
+        const { error: eC } = await admin.rpc("confirma_baixa_programada_avis", { p_avis: avisId, p_usuari: usuariId });
+        if (eC) {
+          if (eC.message.includes("no_programada")) return { error: M.noProgramada };
+          return { error: eC.message.includes("avis_resolt") ? M.resolt : M.generic };
+        }
+        const { data: b } = await admin.from("avisos").select("resposta_data").eq("id", avisId).single<{ resposta_data: string }>();
+        return { ok: M.okConfirmaBaixa(b?.resposta_data ? curta(b.resposta_data) : "dia previst") };
+      }
+      if (!esDataMante(data, avui)) return { error: M.dataFutura };
+      const { error: eR } = await admin.rpc("reprograma_baixa_avis", {
+        p_avis: avisId,
+        p_usuari: usuariId,
+        p_data: data,
+        p_extorn: extornEsperat(v.prima_total === null ? null : Number(v.prima_total), data),
+      });
+      if (eR) {
+        if (eR.message.includes("no_programada")) return { error: M.noProgramada };
+        if (eR.message.includes("data_passada")) return { error: M.dataFutura };
+        return { error: eR.message.includes("avis_resolt") ? M.resolt : M.generic };
+      }
+      return { ok: M.okReprograma(curta(data)) };
+    }
+
     if (resposta === "mante" || resposta === "mante_fins") {
       if (resposta === "mante_fins" && !esDataMante(data, avui)) return { error: M.dataFutura };
       if (resposta === "mante_fins") {
@@ -377,6 +504,16 @@ export async function respon(
       if (eB.message.includes("avis_resolt")) return { error: M.resolt };
       return { error: eB.message.includes("ja_baixa") ? M.jaBaixa : M.generic };
     }
+
+    // Data futura: la baixa ha nascut programada (BD). L'alta a Flota AXA sortirà el dia de la baixa (revisió diària).
+    // Mana la BD (trigger amb avui_madrid()), no el rellotge del servidor: evita la carrera de mitjanit.
+    // Si no es pot llegir, es tracta com a programada (mai s'envia abans d'hora; surt a Incidències si cal).
+    const { data: desada, error: eP } = await admin
+      .from("baixes")
+      .select("programada")
+      .eq("id", String(baixaId))
+      .maybeSingle<{ programada: boolean }>();
+    if (eP || !desada || desada.programada) return { ok: M.okBaixaProgramada(curta(data)) };
 
     // L'alta a Flota AXA (Proassa) surt directa, sense previsualització; Administració en rep l'avís.
     const resultat = await enviaAltaFlotaAvis(admin, String(baixaId), v.matricula, v.marca_model, data);
@@ -412,7 +549,10 @@ async function enviaAltaFlotaAvis(
     const config = configCorreu();
     const dest = destinatarisProassa(config);
     if (!dest) throw new Error("Falta CORREU_PROASSA");
-    await enviaCorreu(correuAltaFlotaAxa({ matricula, marcaModel, data: dataBaixa, signatura: config.signatura }), [], dest);
+    // Sempre amb l'Excel de la matrícula: sense, Proassa no pot donar l'alta i el correu no surt.
+    const { correu, adjunts } = altaFlotaAxa({ matricula, marcaModel, data: dataBaixa, signatura: config.signatura });
+    if (faltaExcelAltaFlota(matricula, adjunts)) throw new Error("Falta l'Excel de l'alta a Flota AXA");
+    await enviaCorreu(correu, adjunts, dest);
   } catch (err) {
     console.error("Error enviant l'alta a Flota AXA des d'un avís", baixaId, err);
     return err instanceof ErrorCorreu && err.incert ? "incerta" : "fallida";

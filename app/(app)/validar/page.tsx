@@ -23,7 +23,7 @@ type Pendent = {
   fotos: string[];
   pc_path: string | null;
   ft_path: string | null;
-  enviament_alta: "enviant" | null;
+  enviament_alta: "enviant" | "programat" | null;
   enviament_at: string | null;
   sollicitant: { nom: string } | null;
   centres: { nom: string } | null;
@@ -118,12 +118,18 @@ export default async function ValidarPage() {
                     <PendentAlta id={p.id} />
                   )
                 ) : (
-                  <AccionsAlta
-                    id={p.id}
-                    matricula={p.matricula}
-                    cobertura={p.cobertura}
-                    documentsComplets={!!p.pc_path && !!p.ft_path}
-                  />
+                  <>
+                    {p.enviament_alta === "programat" && (
+                      <p className="rounded-md bg-blue-50 p-3 text-sm text-blue-900">{tv.programada(p.data_alta)}</p>
+                    )}
+                    <AccionsAlta
+                      id={p.id}
+                      matricula={p.matricula}
+                      cobertura={p.cobertura}
+                      documentsComplets={!!p.pc_path && !!p.ft_path}
+                      programada={p.enviament_alta === "programat"}
+                    />
+                  </>
                 )}
               </li>
             );

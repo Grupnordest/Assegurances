@@ -20,11 +20,14 @@ export function AccionsAlta({
   id,
   cobertura,
   documentsComplets,
+  programada = false,
 }: {
   id: string;
   matricula: string;
   cobertura: "tot_risc" | "tercers";
   documentsComplets: boolean;
+  /** Ja validada amb data futura: només es pot rebutjar (el correu sortirà sol el dia de la data d'alta). */
+  programada?: boolean;
 }) {
   const [estatV, accioV, pendentV] = useActionState<EstatAccio, FormData>(validaAlta, {});
   const [estatR, accioR, pendentR] = useActionState<EstatAccio, FormData>(rebutjaAlta, {});
@@ -39,6 +42,8 @@ export function AccionsAlta({
         {camp}
         {dialeg}
         <input type="hidden" name="id" value={id} />
+        {!programada && (
+          <>
         <select name="cobertura" defaultValue={cobertura} className="rounded-md border bg-white px-3 py-2">
           {COBERTURES.map((c) => (
             <option key={c} value={c}>
@@ -49,6 +54,8 @@ export function AccionsAlta({
         <button type="submit" disabled={ocupat || !documentsComplets} className={`${boto} bg-blue-700 text-white`}>
           {pendentV ? tv.validant : tv.valida}
         </button>
+          </>
+        )}
         <button type="button" disabled={ocupat} onClick={() => setRebutjant(true)} className={`${boto} border bg-white text-red-800`}>
           {tv.rebutja}
         </button>

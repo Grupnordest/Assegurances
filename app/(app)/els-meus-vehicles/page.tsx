@@ -36,10 +36,10 @@ export default async function ElsMeusVehiclesPage() {
     ? await Promise.all([
         supabase
           .from("baixes")
-          .select("vehicle_id, data_baixa")
+          .select("vehicle_id, data_baixa, programada, alta_flota_at")
           .in("vehicle_id", ids)
           .in("estat", ["esperant_flota", "enviant", "enviada", "anullant"])
-          .returns<{ vehicle_id: string; data_baixa: string }[]>(),
+          .returns<{ vehicle_id: string; data_baixa: string; programada: boolean; alta_flota_at: string | null }[]>(),
         supabase
           .from("sollicituds_baixa")
           .select("id, vehicle_id, data_baixa, motiu, estat, comentari, created_at, resolt_at")
@@ -63,9 +63,10 @@ export default async function ElsMeusVehiclesPage() {
       ) : (
         <ul className="space-y-3">
           {vehicles.map((v) => {
+            const baixa = baixes?.find((b) => b.vehicle_id === v.id) ?? null;
             const s = situacioVehicle(
               v.estat,
-              baixes?.find((b) => b.vehicle_id === v.id) ?? null,
+              baixa,
               (sollicituds ?? []).filter((x) => x.vehicle_id === v.id),
             );
             return (
@@ -78,7 +79,11 @@ export default async function ElsMeusVehiclesPage() {
                 <p className="text-sm text-gray-600">
                   {tm.dataPrevista}: {dataCurta(v.data_prevista_baixa)}
                 </p>
-                {s.tipus === "baixa_en_curs" && <p className="text-sm text-amber-900">{tm.baixaEnCurs(dataCurta(s.data))}</p>}
+                {s.tipus === "baixa_en_curs" && (
+                  <p className="text-sm text-amber-900">
+                    {baixa?.programada && !baixa.alta_flota_at ? tm.baixaProgramada(s.data) : tm.baixaEnCurs(dataCurta(s.data))}
+                  </p>
+                )}
                 {s.tipus === "pendent" && (
                   <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
                     <p className="text-amber-900">{tm.pendent(dataCurta(s.sollicitud.data_baixa))}</p>

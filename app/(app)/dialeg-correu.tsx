@@ -27,6 +27,7 @@ export function DialegCorreu({
         <h2 id="dialeg-correu-titol" className="mb-3 text-lg font-semibold">
           {tc.titol}
         </h2>
+        {p.programat && <p className="mb-3 rounded-md bg-blue-50 p-2 text-sm text-blue-900">{p.programat}</p>}
         {p.proves && (
           <p className="mb-3 rounded-md bg-amber-50 p-2 text-sm text-amber-900">{tc.proves}</p>
         )}

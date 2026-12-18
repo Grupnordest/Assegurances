@@ -38,6 +38,8 @@ type BaixaEnCurs = {
   estat: "esperant_flota" | "enviant" | "enviada" | "anullant";
   data_baixa: string;
   alta_flota_at: string | null;
+  /** Data futura: l'alta a Flota AXA sortirà el dia de la baixa (migració 0042). */
+  programada: boolean;
   extorn_esperat: number | null;
   extorn_liquidat: number | null;
   liquidada_at: string | null;
@@ -109,7 +111,7 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
         .returns<{ id: string }[]>(),
       supabase
         .from("baixes")
-        .select("id, vehicle_id, estat, data_baixa, alta_flota_at, extorn_esperat, extorn_liquidat, liquidada_at, updated_at")
+        .select("id, vehicle_id, estat, data_baixa, alta_flota_at, programada, extorn_esperat, extorn_liquidat, liquidada_at, updated_at")
         .in("estat", ["esperant_flota", "enviant", "enviada", "anullant"])
         .returns<BaixaEnCurs[]>(),
       // Vehicles Tancats amb l'extorn liquidat els últims 30 dies (per veure "Extorn liquidat X €").
@@ -167,6 +169,14 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
 
   const avui = avuiMadrid();
   const tePolissa = new Set(ambPolissa.map((p) => p.id));
+  // Altes validades amb data futura: el correu a la corredoria sortirà el dia de la data d'alta (migració 0042).
+  const { data: programades, error: errProg } = await supabase
+    .from("vehicles_assegurats")
+    .select("id")
+    .eq("enviament_alta", "programat")
+    .returns<{ id: string }[]>();
+  if (errProg) throw errProg;
+  const altaProgramada = new Set(programades.map((p) => p.id));
   const fa2min = Date.now() - 2 * 60_000;
   const matricula = new Map(vehicles.map((v) => [v.id, v.matricula]));
   const ambRelacio = (vehicleId: string) =>
@@ -179,6 +189,7 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
         estat: b.estat,
         data_baixa: b.data_baixa,
         alta_flota_at: b.alta_flota_at,
+        programada: b.estat === "esperant_flota" && b.programada && b.alta_flota_at === null,
         // Mateixa regla que l'enviament: alta enviada i relació del dia de l'alta (Madrid) o posterior.
         relacio_hi_es:
           b.estat === "esperant_flota" &&
@@ -273,6 +284,7 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
               baixa={baixaDe.get(v.id) ?? null}
               sollicitud={sollicitudDe.get(v.id) ?? null}
               tePolissa={tePolissa.has(v.id)}
+              altaProgramada={altaProgramada.has(v.id)}
               nomesLectura={!admin}
             />
           ))}

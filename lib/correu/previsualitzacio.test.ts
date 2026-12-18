@@ -51,3 +51,15 @@ describe("calConfirmar", () => {
     expect(calConfirmar(fd(p.empremta), p)).toBe(false);
   });
 });
+
+describe("previsualitza amb enviament programat", () => {
+  it("mostra «S'enviarà el dd/mm» i canvia l'empremta", () => {
+    const c = { assumpte: "A", cos: "B" };
+    const d = { to: ["x@example.com"], cc: [] };
+    const ara = previsualitza({ proves: null }, c, d);
+    const prog = previsualitza({ proves: null }, c, d, [], "S'enviarà el 28/02");
+    expect(prog.programat).toBe("S'enviarà el 28/02");
+    expect(ara.programat).toBeUndefined();
+    expect(prog.empremta).not.toBe(ara.empremta);
+  });
+});

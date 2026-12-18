@@ -8,7 +8,7 @@ import { esAdmin, obtenirUsuariActual } from "@/lib/usuari-actual";
 
 export type EstatResposta = Partial<ResultatResposta> & { ok?: string; error?: string };
 
-const RESPOSTES: Resposta[] = ["baixa", "mante", "mante_fins"];
+const RESPOSTES: Resposta[] = ["baixa", "mante", "mante_fins", "reprograma"];
 const esData = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 function llegeix(formData: FormData) {
