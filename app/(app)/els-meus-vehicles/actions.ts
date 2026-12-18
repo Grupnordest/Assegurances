@@ -55,3 +55,23 @@ export async function retiraSollicitud(_prev: EstatAccio, formData: FormData): P
   revalidatePath("/admin/vehicles");
   return { ok: t.elsMeusVehicles.retirada };
 }
+
+/** El responsable canvia directament la data prevista de baixa. */
+export async function canviaDataPrevista(_prev: EstatAccio, formData: FormData): Promise<EstatAccio> {
+  const usuari = await obtenirUsuariActual();
+  if (!usuari?.actiu || !usuari.rols.includes("validador")) return { error: e.permis };
+  const parsed = idSchema.safeParse({ id: formData.get("id") });
+  const data = formData.get("data");
+  if (!parsed.success) return { error: e.noTrobat };
+  if (typeof data !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(data) || data <= avuiMadrid()) return { error: e.dataFutura };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("canvia_data_prevista_baixa", { p_vehicle: parsed.data.id, p_data: data });
+  if (error) {
+    console.error("Error canviant la data prevista de baixa", error);
+    return { error: error.message.includes("data_passada") ? e.dataFutura : missatgeErrorSollicitud(error) };
+  }
+  revalidatePath("/els-meus-vehicles");
+  revalidatePath("/admin/vehicles");
+  return { ok: t.elsMeusVehicles.dataCanviada };
+}

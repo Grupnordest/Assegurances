@@ -10,7 +10,7 @@ const ETIQUETES: Record<TipusAvis, Record<Resposta, string>> = {
   set_dies: { baixa: "Ja es pot donar de baixa", mante_fins: "Encara el necessito fins al…", mante: "", reprograma: "" },
   data_prevista: { baixa: "Ja es pot donar de baixa", mante_fins: "Encara el necessito fins al…", mante: "", reprograma: "" },
   demo_4m: { baixa: "Donar-lo de baixa", mante_fins: "Es manté fins al…", mante: "", reprograma: "" },
-  vs_12m: { baixa: "Donar-lo de baixa", mante: "Es manté", mante_fins: "", reprograma: "" },
+  vs_12m: { baixa: "Donar-lo de baixa", mante_fins: "Es manté fins al…", mante: "", reprograma: "" },
   // Reconfirmació d'una baixa programada: confirmar la data (sense data nova) o canviar-la.
   confirma_baixa: { baixa: "Sí, es dona de baixa el dia previst", reprograma: "No, canvia la data de baixa al…", mante: "", mante_fins: "" },
 };

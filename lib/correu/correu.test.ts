@@ -189,7 +189,7 @@ describe("avisos", () => {
     const c = correuAvis({ tipus: "vs_12m", matricula: "X", marcaModel: null, dataAlta: null, dataPrevista: null, senseResposta: "Germán", enllac: "u" });
     expect(c.assumpte).toBe("Sense resposta: Assegurança del X – cal una resposta");
     expect(c.cos).toContain("Germán no ha respost");
-    expect(c.cos).toContain("Es manté: u?r=mante");
+    expect(c.cos).toContain("Es manté fins a una data: u?r=mante_fins");
   });
 });
 

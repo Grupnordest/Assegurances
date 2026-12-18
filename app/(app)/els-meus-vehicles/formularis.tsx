@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { t } from "@/lib/textos";
-import { retiraSollicitud, sollicitaBaixa, type EstatAccio } from "./actions";
+import { canviaDataPrevista, retiraSollicitud, sollicitaBaixa, type EstatAccio } from "./actions";
 
 const boto = "min-h-11 rounded-md px-4 font-medium disabled:opacity-60";
 const tm = t.elsMeusVehicles;
@@ -67,6 +67,53 @@ export function BotoRetira({ sollicitudId }: { sollicitudId: string }) {
         {tm.retira}
       </button>
       {!pendent && estat.error && <span className="ml-2 text-sm text-red-700">{estat.error}</span>}
+    </form>
+  );
+}
+
+/** Canvia la data prevista de baixa directament (sense Administració). */
+export function FormulariDataPrevista({ vehicleId, dema, actual }: { vehicleId: string; dema: string; actual: string | null }) {
+  const [obert, setObert] = useState(false);
+  const [estat, accio, pendent] = useActionState<EstatAccio, FormData>(canviaDataPrevista, {});
+
+  if (!obert) {
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" onClick={() => setObert(true)} className={`${boto} border bg-white`}>
+          {tm.canviaData}
+        </button>
+        {estat.ok && <span className="text-sm text-green-800">{estat.ok}</span>}
+      </div>
+    );
+  }
+
+  return (
+    <form
+      action={accio}
+      className="space-y-3 rounded-md border p-3"
+    >
+      <input type="hidden" name="id" value={vehicleId} />
+      <label className="block space-y-1">
+        <span className="block text-sm text-gray-600">{tm.novaData}</span>
+        <input
+          type="date"
+          name="data"
+          required
+          min={dema}
+          defaultValue={actual && actual >= dema ? actual : dema}
+          className="w-full rounded-md border bg-white px-3 py-2 sm:w-auto"
+        />
+      </label>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" disabled={pendent} className={`${boto} bg-blue-700 text-white`}>
+          {pendent ? tm.enviant : tm.desaData}
+        </button>
+        <button type="button" disabled={pendent} onClick={() => setObert(false)} className={`${boto} border bg-white`}>
+          {tm.cancel}
+        </button>
+        {!pendent && estat.error && <span className="text-sm text-red-700">{estat.error}</span>}
+        {!pendent && estat.ok && <span className="text-sm text-green-800">{estat.ok}</span>}
+      </div>
     </form>
   );
 }

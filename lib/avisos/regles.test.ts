@@ -80,9 +80,18 @@ describe("passaEscalat", () => {
   });
 });
 
+describe("VS mantingut fins a una data", () => {
+  it("torna a avisar el dia indicat i no abans", () => {
+    const vs = v({ motiu: "vs", data_alta: "2025-11-01", data_prevista_baixa: "2027-03-01" });
+    const fins = previ({ tipus: "vs_12m", clau: "vs_12m:2026-11-01", resposta: "mante_fins", resolt_at: "2026-12-09T16:00:00Z" });
+    expect(avisQueToca(vs, [fins], "2027-02-28")).toBeNull();
+    expect(avisQueToca(vs, [fins], "2027-03-01")).toEqual({ tipus: "vs_12m", clau: "vs_12m:2027-03-01" });
+  });
+});
+
 describe("respostes i testimonis", () => {
-  it("VS: baixa o es manté; la resta: baixa o fins al", () => {
-    expect(respostesDe("vs_12m")).toEqual(["baixa", "mante"]);
+  it("VS i la resta: baixa o es manté fins al (sempre amb data)", () => {
+    expect(respostesDe("vs_12m")).toEqual(["baixa", "mante_fins"]);
     expect(respostesDe("set_dies")).toEqual(["baixa", "mante_fins"]);
   });
 

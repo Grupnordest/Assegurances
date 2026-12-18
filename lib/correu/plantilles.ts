@@ -209,7 +209,7 @@ export function correuAvis(p: {
     p.tipus === "confirma_baixa"
       ? [`- Sí, es dona de baixa aquell dia: ${p.enllac}?r=baixa`, `- No, canvia la data de baixa: ${p.enllac}?r=reprograma`]
       : p.tipus === "vs_12m"
-      ? [`- Donar-lo de baixa: ${p.enllac}?r=baixa`, `- Es manté: ${p.enllac}?r=mante`]
+      ? [`- Donar-lo de baixa: ${p.enllac}?r=baixa`, `- Es manté fins a una data: ${p.enllac}?r=mante_fins`]
       : p.tipus === "demo_4m"
         ? [`- Donar-lo de baixa: ${p.enllac}?r=baixa`, `- Es manté fins a una data: ${p.enllac}?r=mante_fins`]
         : [`- Ja es pot donar de baixa: ${p.enllac}?r=baixa`, `- Encara el necessito fins a una data: ${p.enllac}?r=mante_fins`];

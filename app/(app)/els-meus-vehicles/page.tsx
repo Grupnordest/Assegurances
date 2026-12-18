@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
 import { avuiMadrid } from "@/lib/dies-laborables";
+import { sumaDies } from "@/lib/avisos/regles";
 import { situacioVehicle, type Sollicitud } from "@/lib/sollicituds-baixa/regles";
 import { createClient } from "@/lib/supabase/server";
 import { t } from "@/lib/textos";
 import { exigeixUsuariActiu } from "@/lib/usuari-actual";
-import { BotoRetira, FormulariSollicitud } from "./formularis";
+import { BotoRetira, FormulariDataPrevista, FormulariSollicitud } from "./formularis";
 
 type Vehicle = {
   id: string;
@@ -25,7 +26,14 @@ export default async function ElsMeusVehiclesPage() {
   const { data: vehicles, error } = await supabase
     .from("vehicles_assegurats")
     .select("id, matricula, marca_model, estat, data_prevista_baixa")
-    .eq("responsable_id", usuari.id)
+    // Responsable efectiu (com a la fitxa): VS → cap de postvenda, DEMO → cap de vendes VN, la resta → responsable_id.
+    .or(
+      [
+        `and(responsable_id.eq.${usuari.id},or(motiu.is.null,motiu.not.in.(vs,demo)))`,
+        ...(usuari.rols.includes("cap_postvenda") ? ["motiu.eq.vs"] : []),
+        ...(usuari.carrec === "cap_vendes_vn" ? ["motiu.eq.demo"] : []),
+      ].join(","),
+    )
     .not("estat", "in", "(rebutjat,tancat,donat_de_baixa)")
     .order("matricula")
     .returns<Vehicle[]>();
@@ -79,6 +87,9 @@ export default async function ElsMeusVehiclesPage() {
                 <p className="text-sm text-gray-600">
                   {tm.dataPrevista}: {dataCurta(v.data_prevista_baixa)}
                 </p>
+                {v.estat === "assegurat" && s.tipus !== "baixa_en_curs" && (
+                  <FormulariDataPrevista vehicleId={v.id} dema={sumaDies(avui, 1)} actual={v.data_prevista_baixa} />
+                )}
                 {s.tipus === "baixa_en_curs" && (
                   <p className="text-sm text-amber-900">
                     {baixa?.programada && !baixa.alta_flota_at ? tm.baixaProgramada(s.data) : tm.baixaEnCurs(dataCurta(s.data))}

@@ -90,12 +90,16 @@ export function avisQueToca(v: VehicleAvis, previs: AvisPrevi[], avui: string): 
     return sumaMesos(v.data_alta, MESOS_LLARG) <= avui ? nou("demo_4m", "demo_4m") : null;
   }
   if (v.motiu === "vs") {
-    // Primer als 12 mesos; si es manté, cada 3 mesos des de la resposta.
+    // Primer als 12 mesos; si es manté, de nou el dia "fins al" indicat (abans: 3 mesos després de la resposta).
     const vs = vigents.filter((a) => a.tipus === "vs_12m").sort((a, b) => a.clau.localeCompare(b.clau));
     const darrer = vs.at(-1);
     if (darrer && darrer.estat !== "resolt") return null; // sense resposta (excepció): no s'insisteix
     const venciment =
-      darrer?.resposta === "mante" && darrer.resolt_at
+      darrer?.resposta === "mante_fins"
+        ? // es manté fins a la data indicada: torna a avisar aquell dia (si l'han esborrat, als 3 mesos)
+          (v.data_prevista_baixa ??
+          (darrer.resolt_at ? sumaMesos(avuiMadrid(new Date(darrer.resolt_at)), MESOS_REPETICIO_VS) : null))
+        : darrer?.resposta === "mante" && darrer.resolt_at // respostes antigues sense data
         ? sumaMesos(avuiMadrid(new Date(darrer.resolt_at)), MESOS_REPETICIO_VS)
         : darrer
           ? null
@@ -117,7 +121,7 @@ export function passaEscalat(
 /** Respostes possibles de cada tipus d'Avís. */
 export function respostesDe(tipus: TipusAvis): Resposta[] {
   if (tipus === "confirma_baixa") return ["baixa", "reprograma"];
-  return tipus === "vs_12m" ? ["baixa", "mante"] : ["baixa", "mante_fins"];
+  return ["baixa", "mante_fins"];
 }
 
 export type BaixaProgramada = {
