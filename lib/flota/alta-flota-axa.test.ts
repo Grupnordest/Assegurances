@@ -3,10 +3,16 @@ import { describe, expect, it } from "vitest";
 import { altaFlotaAxa, faltaExcelAltaFlota, filaFlota, nomExcelAltaFlota } from "./alta-flota-axa";
 import { POLISSA_FLOTA_VO } from "./comunicacio";
 
-const p = { matricula: "8269NSX", marcaModel: "Citroen C4", data: "2027-02-28", signatura: "Nuri" };
+/** Última llista enviada a Proassa (ja corregida, amb la fila fixa). */
+const flota = [
+  { matricula: "S6445BCM", marca: "VARIOS MULTIMARCA", tipo: "PLACAS" },
+  { matricula: "1234ABC", marca: "AUTOCARAVANA", tipo: "TURISMO" },
+  { matricula: "9999ZZZ", marca: "RENAULT", tipo: "FURGONETA" },
+];
+const p = { matricula: "8269NSX", marcaModel: "Citroen C4", data: "2027-02-28", signatura: "Nuri", flota };
 
 describe("altaFlotaAxa", () => {
-  it("sempre porta l'Excel amb la fila del vehicle", () => {
+  it("sempre porta l'Excel amb la flota enviada més el vehicle nou", () => {
     const { adjunts } = altaFlotaAxa(p);
     expect(adjunts).toHaveLength(1);
     expect(adjunts[0].nom).toBe(nomExcelAltaFlota("8269NSX"));
@@ -15,7 +21,17 @@ describe("altaFlotaAxa", () => {
     const wb = XLSX.read(adjunts[0].contingut, { type: "array" });
     const files = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1 });
     expect(files[1]).toEqual(["Nº Poliza", "Marca", "Tipo", "Matricula Vehiculo"]);
-    expect(files[2]).toEqual([POLISSA_FLOTA_VO, "CITROËN", "TURISMO", "8269NSX"]);
+    expect(files.slice(2)).toEqual([
+      [POLISSA_FLOTA_VO, "AUTOCARAVANA", "TURISMO", "1234ABC"],
+      [POLISSA_FLOTA_VO, "CITROËN", "TURISMO", "8269NSX"],
+      [POLISSA_FLOTA_VO, "RENAULT", "FURGONETA", "9999ZZZ"],
+      [POLISSA_FLOTA_VO, "VARIOS MULTIMARCA", "PLACAS", "S6445BCM"],
+    ]);
+  });
+
+  it("si el vehicle ja era a la llista no es repeteix, i la fila fixa hi és sempre", () => {
+    const { vehicles } = altaFlotaAxa({ ...p, matricula: "1234ABC", flota: flota.slice(1) });
+    expect(vehicles.map((v) => v.matricula)).toEqual(["1234ABC", "9999ZZZ", "S6445BCM"]);
   });
 
   it("falla si l'adjunt hi falta o és buit", () => {

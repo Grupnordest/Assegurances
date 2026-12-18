@@ -1,5 +1,5 @@
 import "server-only";
-import { destinatarisAvis, destinatarisProassa } from "../correu/config";
+import { destinatarisAvis } from "../correu/config";
 import { configCorreu, enviaCorreu, ErrorCorreu } from "../correu/graph";
 import {
   correuAltaFlotaAvis,
@@ -15,7 +15,7 @@ import { llistaIncidencies, NOM_TIPUS } from "../incidencies/llista";
 import { extornEsperat } from "../extorns/calcula";
 import { createAdminClient } from "../supabase/admin";
 import { enviaProgramats, type ResultatProgramats } from "../enviaments/servidor";
-import { altaFlotaAxa, faltaExcelAltaFlota } from "../flota/alta-flota-axa";
+import { enviaAltaFlotaAmbRegistre } from "../flota/registre-alta";
 import {
   avisConfirmaBaixaQueToca,
   avisQueToca,
@@ -546,13 +546,9 @@ async function enviaAltaFlotaAvis(
   dataBaixa: string,
 ): Promise<"enviada" | "fallida" | "incerta"> {
   try {
-    const config = configCorreu();
-    const dest = destinatarisProassa(config);
-    if (!dest) throw new Error("Falta CORREU_PROASSA");
-    // Sempre amb l'Excel de la matrícula: sense, Proassa no pot donar l'alta i el correu no surt.
-    const { correu, adjunts } = altaFlotaAxa({ matricula, marcaModel, data: dataBaixa, signatura: config.signatura });
-    if (faltaExcelAltaFlota(matricula, adjunts)) throw new Error("Falta l'Excel de l'alta a Flota AXA");
-    await enviaCorreu(correu, adjunts, dest);
+    // Excel amb l'última llista enviada més el vehicle, i registre a flota_enviaments.
+    const { registrat } = await enviaAltaFlotaAmbRegistre(admin, { baixaId, matricula, marcaModel, data: dataBaixa });
+    if (!registrat) return "incerta";
   } catch (err) {
     console.error("Error enviant l'alta a Flota AXA des d'un avís", baixaId, err);
     return err instanceof ErrorCorreu && err.incert ? "incerta" : "fallida";

@@ -238,6 +238,7 @@ function BotoCorreuBaixa({
       {camp}
       {dialeg}
       <input type="hidden" name="baixa" value={baixaId} />
+      {estat.base && <input type="hidden" name="base" value={estat.base} />}
       <button type="submit" disabled={pendent} className={`${boto} bg-red-700 text-white`}>
         {pendent ? tb.enviant : text}
       </button>

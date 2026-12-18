@@ -4,11 +4,10 @@ import { correuDeAlta, fitxersAlta, type DadesAlta } from "../altes/correu-alta"
 import { extensio, MIME_ADJUNT } from "../altes/fitxers";
 import { MIDA_TOTAL_ADJUNTS } from "../altes/regles";
 import { dataEnviament } from "../baixes/regles";
-import { destinatarisProassa } from "../correu/config";
 import { configCorreu, enviaCorreu, ErrorCorreu, type Adjunt } from "../correu/graph";
 import { correuEnviamentsProgramats, type Correu } from "../correu/plantilles";
 import { descarregaPdf } from "../documents";
-import { altaFlotaAxa, faltaExcelAltaFlota } from "../flota/alta-flota-axa";
+import { enviaAltaFlotaAmbRegistre } from "../flota/registre-alta";
 import { enviaEnDuesFases, programatsQueToquen, type ResultatEnviament } from "./programats";
 
 /**
@@ -74,7 +73,7 @@ export async function enviaProgramats(
   if (errB) throw errB;
   if (!altes.length && !baixes.length) return r;
 
-  const config = configCorreu();
+  configCorreu(); // sense configuració de correu, que no es reservi res
 
   // Altes a la corredoria (Masnou), amb les fotos i els documents.
   for (const a of programatsQueToquen(altes, (x) => x.data_alta, avui)) {
@@ -92,24 +91,24 @@ export async function enviaProgramats(
     if (res !== "en_curs") r.altes.push({ matricula: a.matricula, resultat: res });
   }
 
-  // Altes a Flota AXA (Proassa) de les baixes de tot risc, sempre amb l'Excel de la matrícula.
-  const dest = destinatarisProassa(config);
+  // Altes a Flota AXA (Proassa) de les baixes de tot risc, sempre amb l'Excel (flota enviada + vehicle).
   for (const b of programatsQueToquen(baixes, (x) => x.data_baixa, avui)) {
     const v = b.vehicles_assegurats;
+    let registrat = true;
     const res = await enviaEnDuesFases({
       reserva: async () => Boolean(await rpc(admin, "reserva_baixa_programada", { p_baixa: b.id })),
+      // Excel amb l'última llista enviada més el vehicle, i registre a flota_enviaments.
       envia: async () => {
-        if (!dest) throw new Error("Falta CORREU_PROASSA");
-        const { correu, adjunts } = altaFlotaAxa({
+        ({ registrat } = await enviaAltaFlotaAmbRegistre(admin, {
+          baixaId: b.id,
           matricula: v.matricula,
           marcaModel: v.marca_model,
           data: dataEnviament(b.data_baixa, avui),
-          signatura: config.signatura,
-        });
-        if (faltaExcelAltaFlota(v.matricula, adjunts)) throw new Error("Falta l'Excel de l'alta a Flota AXA");
-        await enviaCorreu(correu, adjunts, dest);
+        }));
       },
       confirma: async () => {
+        // El correu ha sortit però el registre a flota_enviaments no s'ha pogut confirmar: incerta.
+        if (!registrat) throw new Error("Alta a Flota AXA enviada però no registrada");
         await rpc(admin, "marca_alta_flota", { p_baixa: b.id });
         // La reconfirmació ja no té sentit: la baixa ha sortit.
         await admin.from("avisos").update({ estat: "cancelat" }).eq("baixa_id", b.id).in("estat", ["pendent", "excepcio"]);

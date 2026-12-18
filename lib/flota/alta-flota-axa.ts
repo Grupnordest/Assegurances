@@ -1,12 +1,12 @@
 /**
  * Correu d'alta a la Flota AXA VO (Proassa) quan es dona de baixa un vehicle de tot risc.
  * Sempre porta adjunt l'Excel de comunicació de matrícules (mateix format, columnes i marca que
- * l'Excel de Flota per a Proassa) amb la fila del vehicle. Funcions pures.
+ * l'Excel de Flota per a Proassa): l'última llista enviada a Proassa més el vehicle. Funcions pures.
  */
 import { correuAltaFlotaAxa, type Correu } from "../correu/plantilles";
 import { MIME } from "../pdf";
 import { esAutocaravana, MARCA_AUTOCARAVANA, marcaPropia } from "./autocaravana";
-import { corregeixMarca, generaExcel, tipusDeModel, type VehicleFlota } from "./comunicacio";
+import { corregeixMarca, generaExcel, MATRICULA_FIXA, tipusDeModel, uneixLlistes, type VehicleFlota } from "./comunicacio";
 
 export type AdjuntExcel = { nom: string; contingut: Uint8Array; tipus: string };
 
@@ -22,14 +22,28 @@ export function filaFlota(matricula: string, marcaModel: string | null): Vehicle
 /** Nom de l'Excel adjunt: el que identifica la matrícula a la safata de Proassa. */
 export const nomExcelAltaFlota = (matricula: string) => `ALTA FLOTA VO ${matricula}.xlsx`;
 
+/**
+ * Llista de l'Excel: l'última llista enviada a Proassa (`flota`, ja corregida i amb la fila fixa VARIOS MULTIMARCA)
+ * més el vehicle. Si ja hi era, es manté la fila enviada. Ordenada per matrícula.
+ */
+export function llistaAltaFlota(flota: VehicleFlota[], matricula: string, marcaModel: string | null): VehicleFlota[] {
+  return uneixLlistes([MATRICULA_FIXA], flota, [filaFlota(matricula, marcaModel)]);
+}
+
 /** Correu + Excel adjunt de l'alta a Flota AXA. Tots els camins que l'envien (manual, avís, cron) passen per aquí. */
-export function altaFlotaAxa(p: { matricula: string; marcaModel: string | null; data: string; signatura: string }): {
-  correu: Correu;
-  adjunts: AdjuntExcel[];
-} {
+export function altaFlotaAxa(p: {
+  matricula: string;
+  marcaModel: string | null;
+  data: string;
+  signatura: string;
+  /** Última llista enviada a Proassa (flota_enviaments). */
+  flota: VehicleFlota[];
+}): { correu: Correu; adjunts: AdjuntExcel[]; vehicles: VehicleFlota[] } {
+  const vehicles = llistaAltaFlota(p.flota, p.matricula, p.marcaModel);
   return {
     correu: correuAltaFlotaAxa(p),
-    adjunts: [{ nom: nomExcelAltaFlota(p.matricula), contingut: generaExcel([filaFlota(p.matricula, p.marcaModel)]), tipus: MIME.xlsx }],
+    adjunts: [{ nom: nomExcelAltaFlota(p.matricula), contingut: generaExcel(vehicles), tipus: MIME.xlsx }],
+    vehicles,
   };
 }
 

@@ -9,6 +9,13 @@ import { calConfirmar, previsualitza, type Previsualitzacio } from "@/lib/correu
 import { correuAnullacio, correuBaixa, dataCurta } from "@/lib/correu/plantilles";
 import { decideixEnviament } from "@/lib/enviaments/programats";
 import { altaFlotaAxa, faltaExcelAltaFlota } from "@/lib/flota/alta-flota-axa";
+import {
+  confirmaRegistreAlta,
+  descartaRegistreAlta,
+  llegeixBaseFlota,
+  preparaRegistreAlta,
+  registreDeLaBaixa,
+} from "@/lib/flota/registre-alta";
 import { avuiMadrid } from "@/lib/dies-laborables";
 import { descarregaPdf, esborraPdf, pujaPdf } from "@/lib/documents";
 import { extornEsperat } from "@/lib/extorns/calcula";
@@ -28,7 +35,13 @@ import {
   resolucioSchema,
 } from "./regles";
 
-export type EstatAccio = { error?: string; ok?: string; previsualitzacio?: Previsualitzacio };
+export type EstatAccio = {
+  error?: string;
+  ok?: string;
+  previsualitzacio?: Previsualitzacio;
+  /** Llista de Flota (flota_enviaments) de la previsualització: torna al formulari com a camp ocult. */
+  base?: string;
+};
 
 const e = t.vehicles.errors;
 
@@ -50,6 +63,15 @@ async function revertir(supabase: Supabase, fn: string, args: Record<string, unk
   } catch (err) {
     console.error(`Error a ${fn}`, args, err);
   }
+}
+
+/** Missatge si no es pot reservar el registre a flota_enviaments. */
+function missatgeRegistreFlota(err: { message?: string }): string {
+  const m = err.message ?? "";
+  if (m.includes("pendent_confirmar")) return t.vehicles.baixa.flotaPendent;
+  if (m.includes("sense_base")) return t.vehicles.baixa.senseBaseFlota;
+  if (m.includes("base_canviada")) return t.vehicles.baixa.baseFlotaCanviada;
+  return e.generic;
 }
 
 /** Valor de `programada` que ha desat la BD (trigger de la 0042). En cas de dubte, programada: mai s'envia abans d'hora. */
@@ -133,11 +155,15 @@ export async function donaDeBaixa(_prev: EstatAccio, formData: FormData): Promis
     const config = configCorreu();
     const dest = destinatarisProassa(config);
     if (!dest) return { error: e.senseProassa };
-    const { correu, adjunts } = altaFlotaAxa({
+    // L'Excel porta l'última llista enviada a Proassa més el vehicle. Sense cap llista enviada, no surt.
+    const base = await llegeixBaseFlota(supabase);
+    if (!base) return { error: t.vehicles.baixa.senseBaseFlota };
+    const { correu, adjunts, vehicles } = altaFlotaAxa({
       matricula: vehicle.matricula,
       marcaModel: vehicle.marca_model,
       data: dataBaixa,
       signatura: config.signatura,
+      flota: base.vehicles,
     });
     // Sense l'Excel amb la matrícula, Proassa no pot donar l'alta: no surt.
     if (faltaExcelAltaFlota(vehicle.matricula, adjunts)) return { error: t.vehicles.baixa.senseExcel };
@@ -168,17 +194,39 @@ export async function donaDeBaixa(_prev: EstatAccio, formData: FormData): Promis
       return { ok: t.vehicles.baixa.okProgramada(dataCurta(dataBaixa)) };
     }
 
+    // Registre a flota_enviaments (base del proper enviament manual de Flota).
+    let registre: string;
+    try {
+      registre = await preparaRegistreAlta(supabase, {
+        base: base.id,
+        baixaId,
+        vehicles,
+        matricula: vehicle.matricula,
+        nomFitxer: adjunts[0].nom,
+        proves: !!config.proves,
+        destinataris: [...dest.to, ...dest.cc].join(", "),
+      });
+    } catch (err) {
+      console.error("Error reservant l'enviament de flota", baixaId, err);
+      await revertir(supabase, "descarta_baixa_flota", { p_baixa: baixaId });
+      baixaId = null;
+      return { error: missatgeRegistreFlota(err as { message?: string }) };
+    }
+
     try {
       await enviaCorreu(correu, adjunts, dest);
     } catch (err) {
       console.error("Error enviant l'alta a Flota AXA", baixaId, err);
       if (err instanceof ErrorCorreu && err.incert) {
+        // No se sap: la baixa i l'enviament de flota queden pendents de resoldre a mà.
         revalidatePath("/admin/vehicles");
         return { error: t.vehicles.baixa.altaIncerta };
       }
+      await descartaRegistreAlta(supabase, registre);
       await revertir(supabase, "descarta_baixa_flota", { p_baixa: baixaId });
       return { error: e.correuAlta };
     }
+    const registrat = await confirmaRegistreAlta(supabase, registre);
 
     // A partir d'aquí el correu ha sortit: mai es descarta la reserva.
     const enviada = baixaId;
@@ -192,6 +240,10 @@ export async function donaDeBaixa(_prev: EstatAccio, formData: FormData): Promis
       console.error("Alta a Flota AXA enviada però no desada", enviada, errM);
       revalidatePath("/admin/vehicles");
       return { error: t.vehicles.baixa.altaSenseDesar };
+    }
+    if (!registrat) {
+      revalidatePath("/admin/vehicles");
+      return { ok: t.vehicles.baixa.okAlta, error: t.vehicles.baixa.registreFlotaNoDesat };
     }
   } catch (err) {
     // Errors abans d'enviar el correu: és segur desfer la reserva.
@@ -232,21 +284,58 @@ export async function enviaAltaFlota(_prev: EstatAccio, formData: FormData): Pro
     const config = configCorreu();
     const dest = destinatarisProassa(config);
     if (!dest) return { error: e.senseProassa };
-    const { correu, adjunts } = altaFlotaAxa({
+    // Ja va sortir (registre 'enviat'): no es torna a enviar, només es marca la baixa.
+    const previ = await registreDeLaBaixa(supabase, baixaId);
+    if (previ === "enviant") return { error: t.vehicles.baixa.flotaPendent };
+    if (previ === "enviat") {
+      const { error: errM } = await supabase.rpc("marca_alta_flota", { p_baixa: baixaId });
+      if (errM) {
+        console.error("No s'ha pogut marcar l'alta ja enviada", baixaId, errM);
+        return { error: e.generic };
+      }
+      revalidatePath("/admin/vehicles");
+      return { ok: t.vehicles.baixa.jaEnviadaMarcada };
+    }
+    const base = await llegeixBaseFlota(supabase);
+    if (!base) return { error: t.vehicles.baixa.senseBaseFlota };
+    const { correu, adjunts, vehicles } = altaFlotaAxa({
       matricula: b.vehicles_assegurats.matricula,
       marcaModel: b.vehicles_assegurats.marca_model,
       data: dataEnviament(b.data_baixa, avuiMadrid()),
       signatura: config.signatura,
+      flota: base.vehicles,
     });
     if (faltaExcelAltaFlota(b.vehicles_assegurats.matricula, adjunts)) return { error: t.vehicles.baixa.senseExcel };
     const vista = previsualitza(config, correu, dest, adjunts.map((a) => a.nom));
-    if (calConfirmar(formData, vista)) return { previsualitzacio: vista };
+    if (calConfirmar(formData, vista)) return { previsualitzacio: vista, base: base.id };
 
+    let registre: string;
+    try {
+      registre = await preparaRegistreAlta(supabase, {
+        // La llista que l'usuari ha vist: si ha canviat entretant, la RPC respon 'base_canviada'.
+        base: String(formData.get("base") ?? "") || base.id,
+        baixaId,
+        vehicles,
+        matricula: b.vehicles_assegurats.matricula,
+        nomFitxer: adjunts[0].nom,
+        proves: !!config.proves,
+        destinataris: [...dest.to, ...dest.cc].join(", "),
+      });
+    } catch (err) {
+      console.error("Error reservant l'enviament de flota", baixaId, err);
+      return { error: missatgeRegistreFlota(err as { message?: string }) };
+    }
     try {
       await enviaCorreu(correu, adjunts, dest);
     } catch (err) {
       console.error("Error reenviant l'alta a Flota AXA", baixaId, err);
-      return { error: err instanceof ErrorCorreu && err.incert ? t.vehicles.baixa.altaIncerta : e.correuAlta };
+      if (err instanceof ErrorCorreu && err.incert) return { error: t.vehicles.baixa.altaIncerta };
+      await descartaRegistreAlta(supabase, registre);
+      return { error: e.correuAlta };
+    }
+    if (!(await confirmaRegistreAlta(supabase, registre))) {
+      revalidatePath("/admin/vehicles");
+      return { ok: t.vehicles.baixa.okAlta, error: t.vehicles.baixa.registreFlotaNoDesat };
     }
     const { error: errM } = await supabase.rpc("marca_alta_flota", { p_baixa: baixaId });
     if (errM) {

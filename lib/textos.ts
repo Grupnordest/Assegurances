@@ -337,6 +337,14 @@ export const t = {
         `Aquesta baixa està programada per al ${data}: no es pot enviar abans. L'enviarà la revisió diària aquell dia.`,
       /** Avís a la previsualització d'una baixa amb data futura (ISO). */
       sEnviara: (iso: string) => `S'enviarà el ${iso.slice(8, 10)}/${iso.slice(5, 7)}: fins llavors no surt cap correu.`,
+      senseBaseFlota:
+        "Encara no s'ha enviat cap llista de Flota a Proassa: l'Excel de l'alta ha de portar la flota vigent. Envia-la primer des de la pantalla Flota.",
+      flotaPendent:
+        "Hi ha un enviament de Flota a Proassa pendent de confirmar: es resol a la pantalla Flota (\"Sí, ha sortit\" / \"No ha sortit\"). Després torna-ho a provar.",
+      registreFlotaNoDesat:
+        "Atenció: l'alta ha sortit però no s'ha pogut registrar a l'historial de Flota. Resol-ho a la pantalla Flota amb \"Sí, ha sortit\".",
+      jaEnviadaMarcada: "Aquesta alta a Flota AXA ja havia sortit: no s'ha tornat a enviar, només s'ha marcat la baixa.",
+      baseFlotaCanviada: "La llista de Flota enviada ha canviat mentrestant. Torna-ho a provar.",
       senseExcel: "Falta l'Excel amb la matrícula per a Proassa: el correu no pot sortir sense. Torna-ho a provar.",
       esperantSenseAlta: (data: string) => `Baixa amb data ${data} esperant Flota AXA: encara no s'ha enviat l'alta a Proassa.`,
       esperantFlota: (data: string, alta: string) => `Baixa amb data ${data}. Esperant Flota AXA (alta enviada ${alta}).`,

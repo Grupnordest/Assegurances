@@ -10,7 +10,7 @@ export const CATEGORIES: Categoria[] = ["pendents_facturar", "campers"];
 export type Llista = { categoria: Categoria; nom_fitxer: string; vehicles: VehicleFlota[]; updated_at: string };
 export type Enviament = {
   id: string;
-  origen: "inicial" | "eina";
+  origen: "inicial" | "eina" | "baixa_tot_risc";
   estat: "enviant" | "enviat" | "fallit";
   num_vehicles: number;
   altes: string[];
